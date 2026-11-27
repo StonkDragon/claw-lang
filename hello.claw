@@ -1,0 +1,19 @@
+(ffi-load "./libraylib.so")
+
+(set 'InitWindow (ffi-bind "InitWindow" (list ffi-type-sint32 ffi-type-sint32 ffi-type-pointer) ffi-type-void))
+(set 'WindowShouldClose (ffi-bind "WindowShouldClose" () ffi-type-sint32))
+(set 'BeginDrawing (ffi-bind "BeginDrawing" () ffi-type-void))
+(set 'EndDrawing (ffi-bind "EndDrawing" () ffi-type-void))
+(set 'ClearBackground (ffi-bind "ClearBackground" (list ffi-type-sint32) ffi-type-void))
+(set 'SetTargetFPS (ffi-bind "SetTargetFPS" (list ffi-type-sint32) ffi-type-void))
+(set 'DrawText (ffi-bind "DrawText" (list ffi-type-pointer ffi-type-sint32 ffi-type-sint32 ffi-type-sint32 ffi-type-sint32) ffi-type-void))
+
+(InitWindow 800 600 (ffi-to-cstr "Hello from FFI!"))
+(SetTargetFPS 60)
+
+(while (not (WindowShouldClose)) (
+    (BeginDrawing)
+    (ClearBackground 0xFFFFFFFF)
+    (DrawText (ffi-to-cstr "Hello, World!") 10 10 20 0xFF000000)
+    (EndDrawing)
+))
