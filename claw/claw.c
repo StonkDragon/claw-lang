@@ -26,14 +26,14 @@ Value* create_invokable_value(InvokableFunction func, struct FunctionData* funcD
     return val;
 }
 
-Node* create_integer_node(int value) {
+Node* create_integer_node(uint64_t value) {
     Node* node = (Node*) malloc(sizeof(Node));
     node->type = NODE_INTEGER;
     node->value.intValue = value;
     return node;
 }
 
-Value* create_integer_value(int value) {
+Value* create_integer_value(uint64_t value) {
     Value* val = (Value*) malloc(sizeof(Value));
     val->type = INTEGER;
     val->data.intValue = value;
@@ -54,14 +54,14 @@ Value* create_string_value(const char* value) {
     return val;
 }
 
-Node* create_float_node(float value) {
+Node* create_float_node(double value) {
     Node* node = (Node*) malloc(sizeof(Node));
     node->type = NODE_FLOAT;
     node->value.floatValue = value;
     return node;
 }
 
-Value* create_float_value(float value) {
+Value* create_float_value(double value) {
     Value* val = (Value*) malloc(sizeof(Value));
     val->type = FLOAT;
     val->data.floatValue = value;

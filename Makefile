@@ -2,7 +2,7 @@ SRCS=$(shell find . -name '*.c')
 OBJS=$(SRCS:.c=.o)
 TARGET=claw-cli
 LIBS=-lm -lffi
-CFLAGS=-Wall -ggdb -O0
+CFLAGS=-Wall -ggdb -O0 -pie -fPIE
 
 all: $(TARGET)
 

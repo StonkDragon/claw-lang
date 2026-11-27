@@ -120,12 +120,12 @@ void enter_scope(State* state);
 void exit_scope(State* state);
 
 Value* create_invokable_value(InvokableFunction func, struct FunctionData* funcData, void* extraArgument);
-Node* create_integer_node(int value);
-Value* create_integer_value(int value);
+Node* create_integer_node(uint64_t value);
+Value* create_integer_value(uint64_t value);
 Node* create_string_node(const char* value);
 Value* create_string_value(const char* value);
-Node* create_float_node(float value);
-Value* create_float_value(float value);
+Node* create_float_node(double value);
+Value* create_float_value(double value);
 Node* create_id_node(const char* value);
 Value* create_id_value(const char* value);
 Node* create_symbol_node(const char* value);
