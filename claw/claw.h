@@ -79,10 +79,17 @@ typedef struct {
     size_t* items;
 } Scope;
 
+typedef struct {
+    size_t count;
+    size_t capacity;
+    char** items;
+} StringList;
+
 struct State {
     Values values;
     Scope scopes;
     FILE* output;
+    StringList libraryPaths;
 };
 
 #ifndef da_append

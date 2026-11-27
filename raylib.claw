@@ -1,0 +1,10 @@
+(load-library "./libraylib.so")
+
+(defun-foreign 'InitWindow (list c-sint32 c-sint32 c-pointer) c-void)
+(defun-foreign 'WindowShouldClose () c-sint32)
+(defun-foreign 'BeginDrawing () c-void)
+(defun-foreign 'EndDrawing () c-void)
+(defun-foreign 'ClearBackground (list c-sint32) c-void)
+(defun-foreign 'SetTargetFPS (list c-sint32) c-void)
+(defun-foreign 'DrawText (list c-pointer c-sint32 c-sint32 c-sint32 c-sint32) c-void)
+(defun-foreign 'CloseWindow () c-void)

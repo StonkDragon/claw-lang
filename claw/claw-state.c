@@ -26,6 +26,7 @@ typedef enum {
     ErrorType_InvalidArgument,
     ErrorType_TypeMismatch,
     ErrorType_MemoryAllocationFailed,
+    ErrorType_ModuleNotFound,
     ErrorType_Unknown
 } ErrorType;
 
@@ -57,6 +58,9 @@ static void _error(ErrorType type, const char* file, int line) {
             break;
         case ErrorType_MemoryAllocationFailed:
             fprintf(stderr, "%s:%d: Error: Memory allocation failed.\n", file, line);
+            break;
+        case ErrorType_ModuleNotFound:
+            fprintf(stderr, "%s:%d: Error: Module not found.\n", file, line);
             break;
         default:
             fprintf(stderr, "%s:%d: Error: Unknown error.\n", file, line);
@@ -1002,22 +1006,26 @@ static void* ffi_find_function(const char* name) {
 #endif
 }
 
-static Value* ffi_load_library(State* state, Node* args, struct FunctionData* funcData, void* arg) {
-    Value* libNameValue = ensure_type(get_value(state, "library_name"), STRING);
-    const char* libName = libNameValue->data.strValue;
+void* load_library(const char* libName) {
 #if defined(_WIN32) || defined(_WIN64)
     HMODULE libHandle = LoadLibraryA(libName);
     if (!libHandle) {
         error(ErrorType_InvalidArgument); // Failed to load library
     }
-    return create_integer_value((intptr_t)libHandle); // Return the library handle as an integer value
+    return (void*)libHandle;
 #else
     void* libHandle = dlopen(libName, RTLD_GLOBAL | RTLD_NOW);
     if (!libHandle) {
         error(ErrorType_InvalidArgument); // Failed to load library
     }
-    return create_integer_value((intptr_t)libHandle); // Return the library handle as an integer value
+    return libHandle;
 #endif
+}
+
+static Value* ffi_load_library(State* state, Node* args, struct FunctionData* funcData, void* arg) {
+    Value* libNameValue = ensure_type(get_value(state, "library_name"), STRING);
+    const char* libName = libNameValue->data.strValue;
+    return create_integer_value((intptr_t)load_library(libName)); // Return the library handle as an integer value
 }
 
 Value* ffi_convert_to_cstring(State* state, Node* args, struct FunctionData* funcData, void* arg) {
@@ -1042,7 +1050,6 @@ struct ffi_call_data {
     size_t argCount;
     const char* funcName; // Store the function name for debugging
 };
-
 
 #define assert_type(value, expectedType) _assert_type(value, expectedType, __FILE__, __LINE__)
 void _assert_type(Value* value, ffi_type* expectedType, const char* file, int line) {
@@ -1187,12 +1194,12 @@ Value* ffi_call_function(State* state, Node* args, struct FunctionData* funcData
 }
 
 Value* ffi_bind_function(State* state, Node* args, struct FunctionData* funcData, void* arg) {
-    Value* nameValue = ensure_type(get_value(state, "name"), STRING);
+    Value* nameValue = ensure_type(get_value(state, "name"), ID);
     Value* argTypesValue = ensure_type(get_value(state, "arg_types"), LIST);
     Value* returnTypeValue = ensure_type(get_value(state, "return_type"), INTEGER);
 
     // Find the function by name
-    void* funcPtr = ffi_find_function(nameValue->data.strValue);
+    void* funcPtr = ffi_find_function(nameValue->data.idValue);
 
     // Prepare the call interface
     ffi_cif cif;
@@ -1220,9 +1227,92 @@ Value* ffi_bind_function(State* state, Node* args, struct FunctionData* funcData
     callData->returnType = returnType;
     callData->argTypes = argTypes;
     callData->argCount = argCount;
-    callData->funcName = strdup(nameValue->data.strValue); // Store the function name for debugging
+    callData->funcName = strdup(nameValue->data.idValue); // Store the function name for debugging
 
-    return create_invokable_value(ffi_call_function, NULL, callData); // Return an invokable value that can be called with the prepared call data
+    Value* invokableValue = create_invokable_value(ffi_call_function, NULL, callData); // Create an invokable value that can be called with the prepared call data
+    
+    exit_scope(state); // Exit the current scope to avoid leaking variables
+    set_value(state, nameValue->data.idValue, invokableValue); // Bind the invokable value to the function name in the current state
+    enter_scope(state); // Re-enter the scope to continue execution
+
+    return invokableValue; // Return the invokable value representing the bound function
+}
+
+static char* file_data(const char* filename) {
+    FILE* file = fopen(filename, "rb");
+    if (!file) {
+        return NULL; // File not found or could not be opened
+    }
+
+    fseek(file, 0, SEEK_END);
+    long length = ftell(file);
+    fseek(file, 0, SEEK_SET);
+
+    char* buffer = (char*) malloc(length + 1);
+    if (!buffer) {
+        fclose(file);
+        error(ErrorType_MemoryAllocationFailed); // Memory allocation failed
+    }
+
+    fread(buffer, 1, length, file);
+    buffer[length] = '\0'; // Null-terminate the string
+    fclose(file);
+
+    return buffer; // Return the file data as a string
+}
+
+static Value* import_module(State* state, Node* args, struct FunctionData* funcData, void* arg) {
+    Value* moduleNameValue = ensure_type(get_value(state, "module_name"), STRING);
+    const char* moduleName = moduleNameValue->data.strValue;
+
+    char* moduleData = NULL;
+    for (size_t i = 0; i < state->libraryPaths.count; ++i) {
+        const char* libPath = state->libraryPaths.items[i];
+        size_t pathLength = strlen(libPath) + strlen(moduleName) + 7;
+        char* tempPath = (char*) malloc(pathLength);
+        snprintf(tempPath, pathLength, "%s/%s.claw", libPath, moduleName);
+        
+        char* data = file_data(tempPath);
+        if (data) {
+            moduleData = data; // Found the module data
+            free(tempPath);
+            break;
+        }
+        free(tempPath);
+    }
+
+    if (!moduleData) {
+        error(ErrorType_ModuleNotFound); // Module not found in any library path
+    }
+
+    const char* input = moduleData;
+    Node* rootNode = tokenize(&input, input);
+    Value* result = NULL;
+    while (rootNode != NULL) {
+        result = evaluate_node(state, rootNode, funcData, arg);
+        rootNode = rootNode->next; // Move to the next node
+    }
+
+    free(moduleData); // Free the module data after evaluation
+    return result; // Return the result of the module evaluation
+}
+
+static char* format(char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    size_t size = vsnprintf(NULL, 0, fmt, args) + 1; // Get the size needed for the formatted string
+    va_end(args);
+
+    char* buffer = (char*) malloc(size);
+    if (!buffer) {
+        error(ErrorType_MemoryAllocationFailed); // Memory allocation failed
+    }
+
+    va_start(args, fmt);
+    vsnprintf(buffer, size, fmt, args); // Format the string into the buffer
+    va_end(args);
+
+    return buffer; // Return the formatted string
 }
 
 State* create_state() {
@@ -1230,6 +1320,10 @@ State* create_state() {
     memset(state, 0, sizeof(State)); // Initialize the state to zero
 
     state->output = stdout; // Default output stream
+
+    da_append(&state->libraryPaths, "."); // Add the current directory to the library paths
+    da_append(&state->libraryPaths, "./lib"); // Add the ./lib directory to the library paths
+    da_append(&state->libraryPaths, format("%s/.claw/libs", getenv("HOME"))); // Add the user's home lib directory to the library paths
 
     enter_scope(state); // Start with an initial scope
 
@@ -1282,27 +1376,29 @@ State* create_state() {
     set_value(state, "list-set", create_invokable_value(list_set, create_arguments(3, "list", "index", "value"), NULL));
     set_value(state, "is-list", create_invokable_value(is_list, create_arguments(1, "value"), NULL));
 
-    set_value(state, "ffi-bind", create_invokable_value(ffi_bind_function, create_arguments(3, "name", "arg_types", "return_type"), NULL));
-    set_value(state, "ffi-to-cstr", create_invokable_value(ffi_convert_to_cstring, create_arguments(1, "value"), NULL));
-    set_value(state, "ffi-load", create_invokable_value(ffi_load_library, create_arguments(1, "library_name"), NULL));
+    set_value(state, "defun-foreign", create_invokable_value(ffi_bind_function, create_arguments(3, "name", "arg_types", "return_type"), NULL));
+    set_value(state, "to-cstr", create_invokable_value(ffi_convert_to_cstring, create_arguments(1, "value"), NULL));
+    set_value(state, "load-library", create_invokable_value(ffi_load_library, create_arguments(1, "library_name"), NULL));
+
+    set_value(state, "import", create_invokable_value(import_module, create_arguments(1, "module_name"), NULL));
     
     static struct {
         const char* name;
         ffi_type* type;
     } mappings[] = {
-        { .name = "ffi-type-void", .type = &ffi_type_void },
-        { .name = "ffi-type-uint8", .type = &ffi_type_uint8 },
-        { .name = "ffi-type-sint8", .type = &ffi_type_sint8 },
-        { .name = "ffi-type-uint16", .type = &ffi_type_uint16 },
-        { .name = "ffi-type-sint16", .type = &ffi_type_sint16 },
-        { .name = "ffi-type-uint32", .type = &ffi_type_uint32 },
-        { .name = "ffi-type-sint32", .type = &ffi_type_sint32 },
-        { .name = "ffi-type-uint64", .type = &ffi_type_uint64 },
-        { .name = "ffi-type-sint64", .type = &ffi_type_sint64 },
-        { .name = "ffi-type-float", .type = &ffi_type_float },
-        { .name = "ffi-type-double", .type = &ffi_type_double },
-        { .name = "ffi-type-pointer", .type = &ffi_type_pointer },
-        { .name = "ffi-type-longdouble", .type = &ffi_type_longdouble },
+        { .name = "c-void", .type = &ffi_type_void },
+        { .name = "c-uint8", .type = &ffi_type_uint8 },
+        { .name = "c-sint8", .type = &ffi_type_sint8 },
+        { .name = "c-uint16", .type = &ffi_type_uint16 },
+        { .name = "c-sint16", .type = &ffi_type_sint16 },
+        { .name = "c-uint32", .type = &ffi_type_uint32 },
+        { .name = "c-sint32", .type = &ffi_type_sint32 },
+        { .name = "c-uint64", .type = &ffi_type_uint64 },
+        { .name = "c-sint64", .type = &ffi_type_sint64 },
+        { .name = "c-float", .type = &ffi_type_float },
+        { .name = "c-double", .type = &ffi_type_double },
+        { .name = "c-pointer", .type = &ffi_type_pointer },
+        { .name = "c-longdouble", .type = &ffi_type_longdouble },
         { .name = NULL, .type = NULL } // Sentinel value to mark the end of the array
     };
 
