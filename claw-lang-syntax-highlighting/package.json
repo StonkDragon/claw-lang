@@ -1,0 +1,25 @@
+{
+  "name": "claw-lang-syntax-highlighting",
+  "displayName": "Claw-lang syntax highlighting",
+  "description": "Syntax highlighting for the Claw programming language",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [{
+      "id": "claw",
+      "aliases": ["Claw", "claw"],
+      "extensions": [".claw"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "claw",
+      "scopeName": "source.claw",
+      "path": "./syntaxes/claw.tmLanguage.json"
+    }]
+  }
+}
