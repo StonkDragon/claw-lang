@@ -3,29 +3,72 @@
 	"name": "Claw",
 	"patterns": [
 		{
+			"include": "#comments"
+		},
+		{
 			"include": "#keywords"
+		},
+		{
+			"include": "#ids"
+		},
+		{
+			"include": "#operators"
+		},
+		{
+			"include": "#identifiers"
+		},
+		{
+			"include": "#numbers"
 		},
 		{
 			"include": "#strings"
 		}
 	],
 	"repository": {
+		"comments": {
+			"patterns": [{
+				"name": "comment.line.double-slash.claw",
+				"match": ";;.*$"
+			}]
+		},
 		"keywords": {
 			"patterns": [{
 				"name": "keyword.control.claw",
-				"match": "\\b(if|while|for|return)\\b"
+				"match": "\\b(defun(\\-foreign)?|load-library|import|list|if|while|for|lambda|set|get|and|or|not|integer|float|string|true|false|nil)\\b"
+			}]
+		},
+		"ids": {
+			"patterns": [{
+				"name": "entity.name.type.claw",
+				"match": "'[a-zA-Z_][a-zA-Z0-9_]*\\b"
+			}]
+		},
+		"identifiers": {
+			"patterns": [{
+				"name": "variable.other.claw",
+				"match": "\\b[a-zA-Z_\\+\\-\\*/=<>!\\?@\\#\\$%\\^&\\|~][a-zA-Z0-9_\\+\\-\\*/=<>!\\?@\\#\\$%\\^&\\|~]*\\b"
+			}]
+		},
+		"operators": {
+			"patterns": [{
+				"name": "keyword.control.claw",
+				"match": "\\+|\\-|\\*|\\/|=|<|>|<=|>=|==|!="
+			}]
+		},
+		"numbers": {
+			"patterns": [{
+				"name": "constant.numeric.claw",
+				"match": "\\b(\\d+(\\.\\d+)?|0x[0-9a-fA-F]+|0b[01]+)\\b"
 			}]
 		},
 		"strings": {
 			"name": "string.quoted.double.claw",
 			"begin": "\"",
 			"end": "\"",
-			"patterns": [
-				{
-					"name": "constant.character.escape.claw",
-					"match": "\\\\."
-				}
-			]
+			"patterns": [{
+				"name": "constant.character.escape.claw",
+				"match": "\\\\."
+			}]
 		}
 	},
 	"scopeName": "source.claw"

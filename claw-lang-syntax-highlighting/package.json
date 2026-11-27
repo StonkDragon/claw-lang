@@ -3,8 +3,11 @@
   "displayName": "Claw-lang syntax highlighting",
   "description": "Syntax highlighting for the Claw programming language",
   "version": "0.0.1",
+  "repository": {
+    "url": "https://github.com/StonkDragon/claw-lang"
+  },
   "engines": {
-    "vscode": "^1.146.0"
+    "vscode": "^1.143.0"
   },
   "categories": [
     "Programming Languages"
