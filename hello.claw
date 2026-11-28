@@ -1,12 +1,12 @@
 (import "raylib")
 
-(InitWindow 800 600 (to-cstr "Hello from FFI!"))
+(InitWindow 800 600 "Hello from FFI!")
 (SetTargetFPS 60)
 
 (while (not (WindowShouldClose)) (
     (BeginDrawing)
     (ClearBackground 0xFFFFFFFF)
-    (DrawText (to-cstr "Hello from Claw!") 10 10 20 0xFF000000)
+    (DrawText "Hello from Claw!" 10 10 20 0xFF000000)
     (EndDrawing)
 ))
 

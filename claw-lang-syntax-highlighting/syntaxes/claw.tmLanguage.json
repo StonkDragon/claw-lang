@@ -34,7 +34,7 @@
 		"keywords": {
 			"patterns": [{
 				"name": "keyword.control.claw",
-				"match": "\\b(defun(\\-foreign)?|load-library|import|list|if|while|for|lambda|set|get|and|or|not|integer|float|string|true|false|nil)\\b"
+				"match": "\\b(defun(\\-foreign)?|load-library|import|list|if|while|for|lambda|set|get|and|or|not|true|false|nil|i8|u8|i16|u16|i32|u32|i64|u64|f32|f64|ptr|string)\\b"
 			}]
 		},
 		"ids": {
