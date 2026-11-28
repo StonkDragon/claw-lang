@@ -40,7 +40,7 @@
 		"ids": {
 			"patterns": [{
 				"name": "entity.name.type.claw",
-				"match": "'[a-zA-Z_][a-zA-Z0-9_]*\\b"
+				"match": "'[a-zA-Z_\\+\\-\\*/=<>!\\?@\\#\\$%\\^&\\|~][a-zA-Z0-9_\\+\\-\\*/=<>!\\?@\\#\\$%\\^&\\|~]*\\b"
 			}]
 		},
 		"identifiers": {

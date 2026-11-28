@@ -1,13 +1,40 @@
-(import "raylib")
+;; (import "raylib")
 
-(InitWindow 800 600 "Hello from FFI!")
-(SetTargetFPS 60)
+;; (defun 'main (args)
+;;     (print args)
+;;     (InitWindow 800 600 "Hello from FFI!")
+;;     (SetTargetFPS 60)
+;;     (while (not (WindowShouldClose))
+;;         (BeginDrawing)
+;;         (ClearBackground 0xFFFFFFFF)
+;;         (DrawText "Hello from Claw!" 10 10 20 0xFF000000)
+;;         (EndDrawing))
+;;     (CloseWindow))
 
-(while (not (WindowShouldClose)) (
-    (BeginDrawing)
-    (ClearBackground 0xFFFFFFFF)
-    (DrawText "Hello from Claw!" 10 10 20 0xFF000000)
-    (EndDrawing)
-))
+;; (main nil)
 
-(CloseWindow)
+(import "io")
+
+(set 'file (fopen "output.txt" "w"))
+(fputs "Hello, World!" file)
+(fflush file)
+(fclose file)
+
+(defun 'with (name value block)
+    (set name value)
+    (block))
+
+(defun-foreign 'malloc ("size" 'i32) 'ptr)
+
+(defun 'file-read2 (filename)
+    (set 'file (fopen filename "r"))
+    (fseek file 0 2)
+    (set 'size (ftell file))
+    (fseek file 0 0)
+    (set 'buffer (malloc size)
+    (fread buffer 1 size file)
+    (set 'content buffer)
+    (fclose file)
+    (print (string content))))
+
+(file-read2 "output.txt")

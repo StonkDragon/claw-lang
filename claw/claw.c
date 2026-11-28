@@ -12,8 +12,7 @@ Value *nil() {
   static Value *nilValue = NULL;
   if (nilValue == NULL) {
     nilValue = (Value *)malloc(sizeof(Value));
-    nilValue->type = TYPE_list; // Using LIST type to represent nil
-    nilValue->data.listValue = create_list(); // Create an empty list to represent nil
+    nilValue->type = TYPE_nil;
   }
   return nilValue;
 }

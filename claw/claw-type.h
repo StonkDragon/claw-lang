@@ -20,7 +20,8 @@ enum ValueType {
     TYPE_list,
     TYPE_invokable,
     TYPE_string,
-    TYPE_id
+    TYPE_id,
+    TYPE_nil
 };
 
 typedef struct Node Node;

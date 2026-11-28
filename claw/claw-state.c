@@ -20,6 +20,25 @@
 #include "claw-tokenize.h"
 #include "claw-type.h"
 
+static const char* value_type_to_string[] = {
+    [TYPE_i8] = "i8",
+    [TYPE_i16] = "i16",
+    [TYPE_i32] = "i32",
+    [TYPE_i64] = "i64",
+    [TYPE_u8] = "u8",
+    [TYPE_u16] = "u16",
+    [TYPE_u32] = "u32",
+    [TYPE_u64] = "u64",
+    [TYPE_f32] = "f32",
+    [TYPE_f64] = "f64",
+    [TYPE_ptr] = "ptr",
+    [TYPE_list] = "list",
+    [TYPE_string] = "string",
+    [TYPE_id] = "id",
+    [TYPE_invokable] = "invokable",
+    [TYPE_nil] = "nil"
+};
+
 void enter_scope(State* state) {
     da_append(&state->scopes, state->values.count); // Add a new scope
 }
@@ -59,7 +78,12 @@ static Value* defun(State* state, Node* args, struct FunctionData* funcData, voi
 
     struct FunctionData *newFuncData = malloc(sizeof(struct FunctionData));
     newFuncData->args = functionArgs;
-    newFuncData->body = functionBody;
+    newFuncData->body = (struct Node*) malloc(sizeof(struct Node));
+    newFuncData->body->type = NODE_EXPRESSION;
+    newFuncData->body->value.expressionValue = (struct Node*) malloc(sizeof(struct Node));
+    newFuncData->body->value.expressionValue->type = NODE_SYMBOL;
+    newFuncData->body->value.expressionValue->value.symbolValue = strdup("nil");
+    newFuncData->body->value.expressionValue->next = functionBody; // Link the body to the new node
 
     // Create a new invokable value for the function
     Value* functionValue = create_invokable_value(create_invokable(evaluate_node, newFuncData, arg));
@@ -133,7 +157,11 @@ static Value* logic_while(State* state, Node* args, struct FunctionData* funcDat
             break; // Exit the loop if the condition is false
         }
 
-        lastResult = evaluate_node(state, bodyNode, funcData, arg); // Evaluate the body
+        Node* bodyNodeCopy = bodyNode; // Create a copy of the body node to evaluate
+        while (bodyNodeCopy != NULL) {
+            lastResult = evaluate_node(state, bodyNodeCopy, funcData, arg); // Evaluate each node in the body
+            bodyNodeCopy = bodyNodeCopy->next; // Move to the next node in the body
+        }
     }
 
     return lastResult; // Return the result of the last evaluation of the body
@@ -176,7 +204,12 @@ static Value* logic_for(State* state, Node* args, struct FunctionData* funcData,
             break; // Exit the loop if the condition is false
         }
 
-        lastResult = evaluate_node(state, bodyNode, funcData, arg); // Evaluate the body
+        // Evaluate the body
+        Node* bodyNodeCopy = bodyNode; // Create a copy of the body node to evaluate
+        while (bodyNodeCopy != NULL) {
+            lastResult = evaluate_node(state, bodyNodeCopy, funcData, arg); // Evaluate each node in the body
+            bodyNodeCopy = bodyNodeCopy->next; // Move to the next node in the body
+        }
 
         // Update the loop variable after incrementing
         Value* updatedVarVal = evaluate_node(state, incrementNode, funcData, arg);
@@ -417,8 +450,34 @@ static Value* convert_to_string(State* state, Node* args, struct FunctionData* f
         case TYPE_ptr:
             result->data.stringValue = (string) val->data.ptrValue; // Assuming the pointer is a string
             break;
+        case TYPE_list:
+            struct {
+                size_t count;
+                size_t capacity;
+                char* items;
+            } buffer = {0};
+            da_append(&buffer, '(');
+            for (size_t i = 0; i < val->data.listValue->count; ++i) {
+                Value* item = val->data.listValue->items[i];
+                char* localBuffer = NULL;
+                size_t bufferSize = 0;
+                FILE* tempStream = open_memstream(&localBuffer, &bufferSize);
+                print_to(item, tempStream);
+                fclose(tempStream);
+                for (size_t j = 0; j < bufferSize; ++j) {
+                    da_append(&buffer, localBuffer[j]);
+                }
+                if (i < val->data.listValue->count - 1) {
+                    da_append(&buffer, ' ');
+                }
+                free(localBuffer);
+            }
+            da_append(&buffer, ')');
+            result->data.stringValue = buffer.items;
+            break;
         default:
             free(result);
+            fprintf(stderr, "Error: Cannot convert type %s to string\n", value_type_to_string[val->type]);
             error(ErrorType_TypeMismatch);
     }
     return result;
@@ -838,29 +897,15 @@ struct ffi_call_data {
     const char* funcName; // Store the function name for debugging
 };
 
-static const char* value_type_to_string[] = {
-    [TYPE_i8] = "i8",
-    [TYPE_i16] = "i16",
-    [TYPE_i32] = "i32",
-    [TYPE_i64] = "i64",
-    [TYPE_u8] = "u8",
-    [TYPE_u16] = "u16",
-    [TYPE_u32] = "u32",
-    [TYPE_u64] = "u64",
-    [TYPE_f32] = "f32",
-    [TYPE_f64] = "f64",
-    [TYPE_ptr] = "ptr",
-    [TYPE_list] = "list",
-    [TYPE_string] = "string",
-    [TYPE_id] = "id",
-    [TYPE_invokable] = "invokable"
-};
-
 #define assert_type(value, expectedType, ffidata, argIndex) _assert_type(value, expectedType, __FILE__, __LINE__, (ffidata)->funcName, argIndex)
 void _assert_type(Value* value, ffi_type* expectedType, const char* file, int line, const char* funcName, int argIndex) {
     if (value == NULL) {
         printf("%s:%d: Value is NULL\n", file, line); // Debugging output
         error(ErrorType_InvalidArgument); // Value is NULL
+    }
+
+    if (value->type == TYPE_nil) {
+        return; // Allow nil values to pass through without type checking
     }
 
     switch (expectedType->type) {
