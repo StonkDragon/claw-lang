@@ -52,7 +52,7 @@
 		"operators": {
 			"patterns": [{
 				"name": "keyword.control.claw",
-				"match": "\\+|\\-|\\*|\\/|=|<|>|<=|>=|==|!="
+				"match": "\\+|\\-|\\*|\\/|(\\b(eq|ne|gt|lt|ge|le)\\b)"
 			}]
 		},
 		"numbers": {

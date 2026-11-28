@@ -111,25 +111,48 @@ Node *tokenize_expression(const char **input, const char *start) {
 Node *tokenize_string(const char **input, const char *start) {
   expect(input, start, '"');
   const char *begin = *input;
-  bool escape = false;
-  while (peek(*input) != '"' || escape) {
-    if (peek(*input) == '\\' && !escape) {
-      escape = true;
+
+  struct {
+    char *items;
+    size_t count;
+    size_t capacity;
+  } strBuilder = {NULL, 0, 0};
+
+  while (peek(*input) != '"' && peek(*input) != '\0') {
+    if (peek(*input) == '\\') {
+      (*input)++; // Skip the backslash
+      switch (peek(*input)) {
+      case 'n':
+        da_append(&strBuilder, '\n');
+        break;
+      case 't':
+        da_append(&strBuilder, '\t');
+        break;
+      case 'r':
+        da_append(&strBuilder, '\r');
+        break;
+      case '\\':
+        da_append(&strBuilder, '\\');
+        break;
+      case '"':
+        da_append(&strBuilder, '"');
+        break;
+      default:
+        fprintf(stderr, "Unknown escape sequence '\\%c' at position %zu\n",
+                peek(*input), (size_t)(*input - start));
+        exit(EXIT_FAILURE);
+      }
     } else {
-      escape = false;
+      da_append(&strBuilder, peek(*input));
     }
-    (*input)++;
+    (*input)++; // Move to the next character
   }
-
-  size_t length = *input - begin;
-  char *strValue = (char *)malloc(length + 1);
-  strncpy(strValue, begin, length);
-  strValue[length] = '\0'; // Null-terminate the string
-
+  
   expect(input, start, '"');
+  da_append(&strBuilder, '\0'); // Null-terminate the string
 
-  Node *node = create_string_node(strValue);
-  free(strValue); // Free the temporary string
+  Node *node = create_string_node(strBuilder.items);
+  free(strBuilder.items); // Free the temporary string
   return node;
 }
 
@@ -154,7 +177,14 @@ Node *tokenize_number(const char **input, const char *start) {
   const char *begin = *input;
   bool isFloat = false;
 
+  struct {
+    char *items;
+    size_t count;
+    size_t capacity;
+  } numBuilder = {NULL, 0, 0};
+
   if (peek(*input) == '-') {
+    da_append(&numBuilder, '-');
     (*input)++; // Skip the negative sign
   }
 
@@ -172,22 +202,24 @@ Node *tokenize_number(const char **input, const char *start) {
     }
   }
   while (isdigit(peek(*input)) || (base == 16 && isxdigit(peek(*input)))) {
+    da_append(&numBuilder, peek(*input));
     (*input)++;
   }
+  da_append(&numBuilder, '\0');
 
   if (peek(*input) == '.') {
     isFloat = true;
+    da_append(&numBuilder, '.');
     (*input)++; // Skip the decimal point
     while (isdigit(peek(*input))) {
+      da_append(&numBuilder, peek(*input));
       (*input)++;
     }
   }
 
-  size_t length = *input - begin;
-  char *numberStr = (char *)malloc(length + 1);
-  strncpy(numberStr, begin, length);
-  numberStr[length] = '\0'; // Null-terminate the string
-
+  char *numberStr = strdup(numBuilder.items);
+  free(numBuilder.items); // Free the temporary string
+  
   Node *node;
   if (isFloat) {
     double floatValue = strtod(numberStr, NULL);

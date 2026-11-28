@@ -6,8 +6,7 @@
 #include "claw-type.h"
 
 bool is_integer(enum ValueType type) {
-    return type == TYPE_i8 || type == TYPE_i16 || type == TYPE_i32 || type == TYPE_i64 ||
-           type == TYPE_u8 || type == TYPE_u16 || type == TYPE_u32 || type == TYPE_u64;
+    return is_signed_integer(type) || is_unsigned_integer(type);
 }
 
 bool is_float(enum ValueType type) {
@@ -46,6 +45,30 @@ bool is_id(enum ValueType type) {
     return type == TYPE_id;
 }
 
+bool is_nil(enum ValueType type) {
+    return type == TYPE_nil;
+}
+
+bool types_compatible(enum ValueType expected, enum ValueType actual) {
+    if (expected == TYPE_nil) {
+        return true; // TYPE_nil means any type is acceptable
+    }
+    
+    // printf("Checking type compatibility: expected %s (%d), actual %s (%d)\n", value_type_to_string[expected], expected, value_type_to_string[actual], actual);
+
+    bool valid = 
+        expected == actual ||
+        (is_pointer(expected) && is_string(actual)) || // Allow implicit conversion from string to pointer
+        (is_signed_integer(expected) && is_signed_integer(actual)) || // Allow implicit conversion between signed integers
+        (is_unsigned_integer(expected) && is_unsigned_integer(actual)) || // Allow implicit conversion between unsigned integers
+        (is_float(expected) && is_float(actual)) || // Allow implicit conversion between floats
+        (is_integer(expected) && is_float(actual)); // Allow implicit conversion from integer to float
+
+    // printf("Type compatibility result: %s\n", valid ? "true" : "false");
+
+    return valid;
+}
+
 bool convert_to_bool(Value* value) {
     if (value == NULL) {
         return false;
@@ -66,6 +89,7 @@ bool convert_to_bool(Value* value) {
         case TYPE_invokable: return true; // Invokable values are considered true
         case TYPE_id: return value->data.idValue != NULL && value->data.idValue[0] != '\0';
         default:
+            fprintf(stderr, "Error: Cannot convert %s to         case\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return false; // This line will never be reached due to error handling
     }
@@ -84,6 +108,7 @@ i8 convert_to_i8(Value* value) {
         case TYPE_f32: return (i8)value->data.f32Value;
         case TYPE_f64: return (i8)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to i8\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -102,6 +127,7 @@ u8 convert_to_u8(Value* value) {
         case TYPE_f32: return (u8)value->data.f32Value;
         case TYPE_f64: return (u8)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to u8\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -120,6 +146,7 @@ i16 convert_to_i16(Value* value) {
         case TYPE_f32: return (i16)value->data.f32Value;
         case TYPE_f64: return (i16)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to i16\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -138,6 +165,7 @@ u16 convert_to_u16(Value* value) {
         case TYPE_f32: return (u16)value->data.f32Value;
         case TYPE_f64: return (u16)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to u16\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -156,6 +184,7 @@ i32 convert_to_i32(Value* value) {
         case TYPE_f32: return (i32)value->data.f32Value;
         case TYPE_f64: return (i32)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to i32\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -174,6 +203,7 @@ u32 convert_to_u32(Value* value) {
         case TYPE_f32: return (u32)value->data.f32Value;
         case TYPE_f64: return (u32)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to u32\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -191,7 +221,9 @@ i64 convert_to_i64(Value* value) {
         case TYPE_u64: return (i64)value->data.u64Value;
         case TYPE_f32: return (i64)value->data.f32Value;
         case TYPE_f64: return (i64)value->data.f64Value;
+        case TYPE_ptr: return (i64)(intptr_t)value->data.ptrValue; // Convert pointer to i64
         default:
+            fprintf(stderr, "Error: Cannot convert %s to i64\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -209,7 +241,9 @@ u64 convert_to_u64(Value* value) {
         case TYPE_u64: return value->data.u64Value;
         case TYPE_f32: return (u64)value->data.f32Value;
         case TYPE_f64: return (u64)value->data.f64Value;
+        case TYPE_ptr: return (u64)(uintptr_t)value->data.ptrValue; // Convert pointer to u64
         default:
+            fprintf(stderr, "Error: Cannot convert %s to u64\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0; // This line will never be reached due to error handling
     }
@@ -228,6 +262,7 @@ f32 convert_to_f32(Value* value) {
         case TYPE_f32: return value->data.f32Value;
         case TYPE_f64: return (f32)value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to f32\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0.0f; // This line will never be reached due to error handling
     }
@@ -246,6 +281,7 @@ f64 convert_to_f64(Value* value) {
         case TYPE_f32: return (f64)value->data.f32Value;
         case TYPE_f64: return value->data.f64Value;
         default:
+            fprintf(stderr, "Error: Cannot convert %s to f64\n", value_type_to_string[value->type]);
             error(ErrorType_TypeMismatch);
             return 0.0; // This line will never be reached due to error handling
     }
@@ -299,6 +335,27 @@ enum ValueType smallest_common_type(enum ValueType type1, enum ValueType type2) 
                 return TYPE_i16;
             } else {
                 return TYPE_i8;
+            }
+        } else if (is_unsigned_integer(type1) && is_unsigned_integer(type2)) {
+            if (type1 == TYPE_u64 || type2 == TYPE_u64) {
+                return TYPE_u64;
+            } else if (type1 == TYPE_u32 || type2 == TYPE_u32) {
+                return TYPE_u32;
+            } else if (type1 == TYPE_u16 || type2 == TYPE_u16) {
+                return TYPE_u16;
+            } else {
+                return TYPE_u8;
+            }
+        } else {
+            // One is signed and the other is unsigned, promote to the larger type
+            if (type1 == TYPE_i64 || type2 == TYPE_i64 || type1 == TYPE_u64 || type2 == TYPE_u64) {
+                return TYPE_i64; // Promote to signed 64-bit
+            } else if (type1 == TYPE_i32 || type2 == TYPE_i32 || type1 == TYPE_u32 || type2 == TYPE_u32) {
+                return TYPE_i32; // Promote to signed 32-bit
+            } else if (type1 == TYPE_i16 || type2 == TYPE_i16 || type1 == TYPE_u16 || type2 == TYPE_u16) {
+                return TYPE_i16; // Promote to signed 16-bit
+            } else {
+                return TYPE_i8; // Promote to signed 8-bit
             }
         }
     }
@@ -653,7 +710,6 @@ Value* logic_eq(Value* a, Value* b) {
 Value* logic_ne(Value* a, Value* b) {
     Value* eqResult = logic_eq(a, b);
     Value* neResult = create_i8_value(!convert_to_i8(eqResult));
-    free_value(eqResult);
     return neResult;
 }
 
@@ -706,14 +762,12 @@ Value* logic_gt(Value* a, Value* b) {
 Value* logic_le(Value* a, Value* b) {
     Value* gtResult = logic_gt(a, b);
     Value* leResult = create_i8_value(!convert_to_i8(gtResult));
-    free_value(gtResult);
     return leResult;
 }
 
 Value* logic_ge(Value* a, Value* b) {
     Value* ltResult = logic_lt(a, b);
     Value* geResult = create_i8_value(!convert_to_i8(ltResult));
-    free_value(ltResult);
     return geResult;
 }
 
@@ -725,7 +779,6 @@ Value* logic_and(State* state, Node* lhs, Node* rhs) {
     if (convert_to_i8(a) == 0) {
         return a; // Short-circuit: if lhs is false, return false
     }
-    free_value(a);
     Value* b = evaluate_node(state, rhs, NULL, NULL);
     if (!is_integer(b->type)) {
         error(ErrorType_TypeMismatch); // Ensure the value is an integer (boolean)
@@ -741,7 +794,6 @@ Value* logic_or(State* state, Node* lhs, Node* rhs) {
     if (convert_to_i8(a) != 0) {
         return a; // Short-circuit: if lhs is true, return true
     }
-    free_value(a);
     Value* b = evaluate_node(state, rhs, NULL, NULL);
     if (!is_integer(b->type)) {
         error(ErrorType_TypeMismatch); // Ensure the value is an integer (boolean)
@@ -814,15 +866,12 @@ Value* evaluate_operation(int operator, State* state, Node* lhs, Node* rhs) {
         case OPERATE_ON_ONE_VALUE: {
             Value* a = evaluate_node(state, lhs, NULL, NULL);
             Value* result = operators[operator].function.oneValue(a);
-            free_value(a);
             return result;
         }
         case OPERATE_ON_TWO_VALUES: {
             Value* a = evaluate_node(state, lhs, NULL, NULL); 
             Value* b = evaluate_node(state, rhs, NULL, NULL);
             Value* result = operators[operator].function.twoValues(a, b);
-            free_value(a);
-            free_value(b);
             return result;
         }
         case OPERATE_ON_ONE_NODE:

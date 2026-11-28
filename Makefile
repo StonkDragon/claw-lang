@@ -8,7 +8,7 @@ LDFLAGS=-Wall -g -O0 -fPIE
 # macOSX: CFLAGS+=-I/opt/homebrew/opt/libffi/include -L/opt/homebrew/opt/libffi/lib
 ifneq ($(shell uname), Darwin)
 	CFLAGS+=-I/usr/include/ffi
-	LDFLAGS+=-L/usr/lib
+	LDFLAGS+=-L/usr/lib -rdynamic
 else
 	CFLAGS+=-I/opt/homebrew/opt/libffi/include
 	LDFLAGS+=-L/opt/homebrew/opt/libffi/lib

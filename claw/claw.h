@@ -62,10 +62,7 @@ static inline void _error(ErrorType type, const char* file, int line) {
     exit(EXIT_FAILURE);
 }
 
-struct FunctionData {
-  Node *args;
-  Node *body;
-};
+extern const char *value_type_to_string[];
 
 enum NodeType {
   NODE_INTEGER,
@@ -102,6 +99,22 @@ typedef struct {
   struct ValueAndId *items;
 } Values;
 
+struct Argument {
+  char *name;
+  enum ValueType type;
+};
+
+struct Arguments {
+  size_t count;
+  size_t capacity;
+  struct Argument *items;
+};
+
+struct FunctionData {
+  struct Arguments args;
+  Node *body;
+};
+
 typedef struct {
   size_t count;
   size_t capacity;
@@ -135,6 +148,7 @@ struct State {
 #endif
 
 Value *get_value(State *state, const char *name);
+void set_value_for_args(State* state, const char* name, Value* value);
 void set_value(State *state, const char *name, Value *value);
 
 #define values(type) type get_##type##_value(State *state, const char *name); \

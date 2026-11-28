@@ -9,6 +9,7 @@ typedef struct Value Value;
 void free_value(Value* value);
 
 enum ValueType {
+    TYPE_undefined = 0,
     TYPE_i8,
     TYPE_i16,
     TYPE_i32,
@@ -24,6 +25,7 @@ enum ValueType {
     TYPE_invokable,
     TYPE_string,
     TYPE_id,
+    TYPE_c_varargs,
     TYPE_nil
 };
 
@@ -109,6 +111,9 @@ bool is_string(enum ValueType type);
 bool is_list(enum ValueType type);
 bool is_invokable(enum ValueType type);
 bool is_id(enum ValueType type);
+bool is_nil(enum ValueType type);
+
+bool types_compatible(enum ValueType expected, enum ValueType actual);
 
 bool convert_to_bool(Value* value);
 i8 convert_to_i8(Value* value);

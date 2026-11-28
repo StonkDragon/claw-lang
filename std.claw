@@ -1,0 +1,4 @@
+(defun-foreign 'malloc ("size" 'i32) 'ptr)
+(defun-foreign 'calloc ("num" 'i32 "size" 'i32) 'ptr)
+(defun-foreign 'realloc ("ptr" 'ptr "size" 'i32) 'ptr)
+(defun-foreign 'free ("ptr" 'ptr))

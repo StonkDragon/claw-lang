@@ -130,6 +130,7 @@ Value *evaluate_node(State *state, Node *node, struct FunctionData *funcData,
     result = node->value.valueValue;
     break;
   default:
+    assert(0 && "Unimplemented node type in evaluate_node");
     break;
   }
 
@@ -195,82 +196,90 @@ Value *evaluate_expression(State *state, Node **node) {
     if (callable->data.invokableValue->funcData != NULL) {
       // if we have function data, we can set up the arguments in the new scope
       struct FunctionData *funcData = callable->data.invokableValue->funcData;
-      Node *argNode = funcData->args;
-      if (argNode == NULL || argNode->type != NODE_EXPRESSION) {
-        fprintf(stderr,
-                "Error: Function arguments are not in an expression node.\n");
+      struct Arguments args = funcData->args;
+      if (args.count > 0 && args.items == NULL) {
+        fprintf(stderr, "Error: Function arguments are not properly initialized.\n");
         exit(EXIT_FAILURE);
       }
-      argNode = argNode->value.expressionValue; // Get the actual argument nodes
-
-      struct {
-        size_t count;
-        size_t capacity;
-        Node **items;
-      } argNodes = {0};
-      if (argNode != NULL) {
-        while (argNode != NULL) { // Limit the number of arguments to the number
-                                  // of values provided
-          da_append(&argNodes, argNode);
-          argNode = argNode->next;
-        }
-      }
-
+      
       struct {
         size_t count;
         size_t capacity;
         Value **items;
       } values = {0};
 
-      for (size_t i = 0; i < argNodes.count && *node != NULL; ++i) {
+      for (size_t i = 0; i < args.count && *node != NULL; ++i) {
         Value *argValue = evaluate_node(state, *node, NULL, NULL);
         da_append(&values, argValue);
         *node = (*node)->next;
       }
 
-      if (values.count < argNodes.count) {
+      if (values.count < args.count) {
         Node *newExprNode = (Node *)malloc(sizeof(Node));
 
         newExprNode->type = NODE_EXPRESSION;
-        newExprNode->value.expressionValue =
-            startNode; // The body of the function is the original expression
+        newExprNode->value.expressionValue = startNode; // The body of the function is the original expression
         newExprNode->next = NULL;
 
-        Node *last = newExprNode->value.expressionValue;
-        while (last->next != NULL) {
-          last = last->next;
-        }
-
-        Node *remainingArgs = argNodes.items[values.count];
-        while (remainingArgs != NULL) {
-          last->next = remainingArgs; // Link the remaining arguments to the new
-                                      // expression node
-          last = last->next;
-          remainingArgs = remainingArgs->next;
+        struct Arguments remainingArgs = {0};
+        for (size_t i = values.count; i < args.count; ++i) {
+          da_append(&remainingArgs, args.items[i]);
         }
 
         // If there are more expected arguments than provided, we construct a
         // new function data with the remaining arguments and return a new
         // invokable value
-        struct FunctionData *create_arguments_from_list(size_t count,
-                                                        Node **list);
 
-        struct FunctionData *newFuncData = create_arguments_from_list(
-            argNodes.count - values.count, argNodes.items + values.count);
-        newFuncData->body =
-            newExprNode; // The body of the function is the original expression
+        struct FunctionData* newFuncData = malloc(sizeof(struct FunctionData));
+        newFuncData->args = remainingArgs;
+        newFuncData->body = newExprNode; // The body of the function is the original expression
 
-        return create_invokable_value(create_invokable(
-            &evaluate_node, newFuncData,
-            callable->data.invokableValue->extraArgument));
+        return create_invokable_value(create_invokable(&evaluate_node, newFuncData, callable->data.invokableValue->extraArgument));
       } else {
         enter_scope(state); // Enter a new scope for the function call
-        for (size_t i = 0; i < argNodes.count; ++i) {
-          set_value(state, argNodes.items[i]->value.idValue, values.items[i]);
+        for (size_t i = 0; i < args.count; ++i) {
+          if (args.items[i].name == NULL) {
+            fprintf(stderr, "Error: Argument name is NULL for argument %zu\n", i);
+            exit(EXIT_FAILURE);
+          }
+          if (args.items[i].type != TYPE_nil) { // TYPE_nil means any type is acceptable
+            if (!types_compatible(args.items[i].type, values.items[i]->type)) {
+              fprintf(stderr, "Error: Argument type mismatch for argument '%s'. Expected type %s but got type %s\n",
+                      args.items[i].name, value_type_to_string[args.items[i].type], value_type_to_string[values.items[i]->type]);
+              exit(EXIT_FAILURE);
+            }
+          }
+
+          switch (args.items[i].type) {
+          case TYPE_i8: values.items[i] = create_i8_value(convert_to_i8(values.items[i])); break;
+          case TYPE_i16: values.items[i] = create_i16_value(convert_to_i16(values.items[i])); break;
+          case TYPE_i32: values.items[i] = create_i32_value(convert_to_i32(values.items[i])); break;
+          case TYPE_i64: values.items[i] = create_i64_value(convert_to_i64(values.items[i])); break;
+          case TYPE_u8: values.items[i] = create_u8_value(convert_to_u8(values.items[i])); break;
+          case TYPE_u16: values.items[i] = create_u16_value(convert_to_u16(values.items[i])); break;
+          case TYPE_u32: values.items[i] = create_u32_value(convert_to_u32(values.items[i])); break;
+          case TYPE_u64: values.items[i] = create_u64_value(convert_to_u64(values.items[i])); break;
+          case TYPE_f32: values.items[i] = create_f32_value(convert_to_f32(values.items[i])); break;
+          case TYPE_f64: values.items[i] = create_f64_value(convert_to_f64(values.items[i])); break;
+          case TYPE_string: break; // No conversion needed for strings
+          case TYPE_ptr: break; // No conversion needed for pointers
+          case TYPE_id: break; // No conversion needed for IDs
+          case TYPE_list: break; // No conversion needed for lists
+          case TYPE_invokable: break; // No conversion needed for invokables
+          case TYPE_nil: break; // No conversion needed for nil
+          default:
+            fprintf(stderr, "Error: Unsupported type for argument '%s'. Expected type %s but got type %s\n", args.items[i].name, value_type_to_string[args.items[i].type], value_type_to_string[values.items[i]->type]);
+            exit(EXIT_FAILURE);
+          }
+
+          // printf("Setting argument '%s' of type %s with value of type %s\n", args.items[i].name, value_type_to_string[args.items[i].type], value_type_to_string[values.items[i]->type]);
+
+          set_value_for_args(state, args.items[i].name, values.items[i]);
+
+          // Value* tmp = get_value(state, args.items[i].name);
+          // printf("Retrieved argument '%s' of type %s\n", args.items[i].name, value_type_to_string[tmp->type]);
         }
-        Value *result = callable->data.invokableValue->func(
-            state, funcData->body, callable->data.invokableValue->funcData,
-            callable->data.invokableValue->extraArgument);
+        Value *result = callable->data.invokableValue->func( state, funcData->body, callable->data.invokableValue->funcData, callable->data.invokableValue->extraArgument);
         exit_scope(state); // Exit the current scope before returning
         return result;
       }
@@ -286,36 +295,39 @@ Value *evaluate_expression(State *state, Node **node) {
     Node* current = (*node)->next; // Move to the next node after the callable
     Value* result = callable; // Start with the callable as the initial result
     while (current != NULL) {
-      free_value(result); // Free the previous result to avoid memory leaks
       result = evaluate_node(state, current, NULL, NULL);
-      current = current->next;
+      current = current->next; // Move to the next node
     }
     return result; // Return the last evaluated result
   }
 }
 
 Value *get_value(State *state, const char *name) {
-  for (size_t i = 0; i < state->values.count; ++i) {
-    if (strcmp(state->values.items[i].name, name) == 0) {
-      return state->values.items[i].value;
+  for (size_t i = state->values.count; i > 0; i--) {
+    if (strcmp(state->values.items[i-1].name, name) == 0) {
+      return state->values.items[i-1].value;
     }
   }
-  return NULL;
+  return nil();
 }
 
-void set_value(State *state, const char *name, Value *value) {
-  for (size_t i = 0; i < state->values.count; ++i) {
-    if (strcmp(state->values.items[i].name, name) == 0) {
-      state->values.items[i].value = value;
-      return;
-    }
-  }
-
+void set_value_for_args(State* state, const char* name, Value* value) {
   // If the identifier does not exist, add it
   struct ValueAndId newId;
   newId.name = strdup(name);
   newId.value = value;
   da_append(&state->values, newId);
+}
+
+void set_value(State *state, const char *name, Value *value) {
+  for (size_t i = state->values.count; i > 0; i--) {
+    if (strcmp(state->values.items[i-1].name, name) == 0) {
+      state->values.items[i-1].value = value;
+      return;
+    }
+  }
+
+  set_value_for_args(state, name, value);
 }
 
 #define values(_type) _type get_##_type##_value(State *state, const char *name) { \
@@ -355,27 +367,6 @@ values(id);
 values(list);
 values(string);
 values(invokable);
-
-struct FunctionData *create_function_data(Node *args[], size_t argCount) {
-  struct FunctionData *funcData = malloc(sizeof(struct FunctionData));
-  funcData->args = NULL;
-  funcData->body = NULL;
-
-  // Link the argument nodes
-  for (size_t i = 0; i < argCount; ++i) {
-    if (i == 0) {
-      funcData->args = args[i];
-    } else {
-      Node *lastArg = funcData->args;
-      while (lastArg->next != NULL) {
-        lastArg = lastArg->next;
-      }
-      lastArg->next = args[i];
-    }
-  }
-
-  return funcData;
-}
 
 void print_node(Node *node, FILE *output) {
   if (node == NULL) {
@@ -477,10 +468,15 @@ void print_to(Value *value, FILE *output) {
       if (value->data.invokableValue == NULL) {
         fprintf(output, "<function: NULL>");
       } else if (value->data.invokableValue->funcData != NULL) {
-        fprintf(output, "<function ");
-        print_node(((struct FunctionData *)value->data.invokableValue->funcData)->args,
-                   output);
-        fprintf(output, " ");
+        fprintf(output, "<function (");
+        for (size_t i = 0; i < value->data.invokableValue->funcData->args.count; ++i) {
+          fprintf(output, "%s ", value->data.invokableValue->funcData->args.items[i].name);
+          fprintf(output, "'%s", value_type_to_string[value->data.invokableValue->funcData->args.items[i].type]);
+          if (i < value->data.invokableValue->funcData->args.count - 1) {
+            fprintf(output, " ");
+          }
+        }
+        fprintf(output, ") ");
         print_node(((struct FunctionData *)value->data.invokableValue->funcData)->body,
                    output);
         fprintf(output, ">");
@@ -562,8 +558,11 @@ void print_to(Value *value, FILE *output) {
         }
       }
       break;
+    case TYPE_nil:
+      fprintf(output, "nil");
+      break;
     default:
-      fprintf(output, "Unknown value type");
+      fprintf(output, "Unknown value type: %d", value->type);
     }
   } else {
     fprintf(output, "()");
