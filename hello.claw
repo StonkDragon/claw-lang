@@ -31,10 +31,10 @@
     (fseek file 0 2)
     (set 'size (ftell file))
     (fseek file 0 0)
-    (set 'buffer (malloc size)
+    (set 'buffer (malloc size))
     (fread buffer 1 size file)
     (set 'content buffer)
     (fclose file)
-    (print (string content))))
+    content)
 
-(file-read2 "output.txt")
+(print (file-read2 "output.txt"))

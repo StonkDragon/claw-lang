@@ -2,16 +2,25 @@ SRCS=$(shell find . -name '*.c')
 OBJS=$(SRCS:.c=.o)
 TARGET=claw-cli
 LIBS=-lm -lffi
-CFLAGS=-Wall -ggdb -O0 -pie -fPIE
+CFLAGS=-Wall -g -O0 -fPIE
+LDFLAGS=-Wall -g -O0 -fPIE
+
+# macOSX: CFLAGS+=-I/opt/homebrew/opt/libffi/include -L/opt/homebrew/opt/libffi/lib
+ifneq ($(shell uname), Darwin)
+	CFLAGS+=-I/usr/include/ffi
+	LDFLAGS+=-L/usr/lib
+else
+	CFLAGS+=-I/opt/homebrew/opt/libffi/include
+	LDFLAGS+=-L/opt/homebrew/opt/libffi/lib
+endif
 
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
-	$(CC) -o $@ $^ $(CFLAGS) $(LIBS)
-	rm -f $(OBJS)
+	$(CC) -o $@ $^ $(CFLAGS) $(LDFLAGS) $(LIBS)
 
 %.o: %.c
-	$(CC) -c $< -o $@ $(CFLAGS) $(LIBS)
+	$(CC) -c $< -o $@ $(CFLAGS)
 
 clean:
 	rm -f $(OBJS) $(TARGET)

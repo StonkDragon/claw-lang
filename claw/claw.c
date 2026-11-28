@@ -283,8 +283,14 @@ Value *evaluate_expression(State *state, Node **node) {
       return result;
     }
   } else {
-    Value *make_list(State * state, Node * args, void *arg);
-    return make_list(state, *node, NULL);
+    Node* current = (*node)->next; // Move to the next node after the callable
+    Value* result = callable; // Start with the callable as the initial result
+    while (current != NULL) {
+      free_value(result); // Free the previous result to avoid memory leaks
+      result = evaluate_node(state, current, NULL, NULL);
+      current = current->next;
+    }
+    return result; // Return the last evaluated result
   }
 }
 

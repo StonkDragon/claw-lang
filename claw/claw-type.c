@@ -271,7 +271,7 @@ Value* convert_to(Value* from, enum ValueType toType) {
         case TYPE_f32: result->data.f32Value = convert_to_f32(from); break;
         case TYPE_f64: result->data.f64Value = convert_to_f64(from); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch);
     }
     return result;
@@ -352,7 +352,7 @@ Value* math_add(Value* a, Value* b) {
         case TYPE_f32: result->data.f32Value = convert_to_f32(a) + convert_to_f32(b); break;
         case TYPE_f64: result->data.f64Value = convert_to_f64(a) + convert_to_f64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for addition
     }
 
@@ -380,7 +380,7 @@ Value* math_sub(Value* a, Value* b) {
         case TYPE_f32: result->data.f32Value = convert_to_f32(a) - convert_to_f32(b); break;
         case TYPE_f64: result->data.f64Value = convert_to_f64(a) - convert_to_f64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for subtraction
     }
 
@@ -408,7 +408,7 @@ Value* math_mul(Value* a, Value* b) {
         case TYPE_f32: result->data.f32Value = convert_to_f32(a) * convert_to_f32(b); break;
         case TYPE_f64: result->data.f64Value = convert_to_f64(a) * convert_to_f64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for multiplication
     }
 
@@ -436,7 +436,7 @@ Value* math_div(Value* a, Value* b) {
         case TYPE_f32: result->data.f32Value = convert_to_f32(a) / convert_to_f32(b); break;
         case TYPE_f64: result->data.f64Value = convert_to_f64(a) / convert_to_f64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for division
     }
 
@@ -464,7 +464,7 @@ Value* math_mod(Value* a, Value* b) {
         case TYPE_f32: result->data.f32Value = fmodf(convert_to_f32(a), convert_to_f32(b)); break;
         case TYPE_f64: result->data.f64Value = fmod(convert_to_f64(a), convert_to_f64(b)); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for modulus
     }
 
@@ -491,7 +491,7 @@ Value* math_neg(Value* a) {
         case TYPE_f32: result->data.f32Value = -convert_to_f32(a); break;
         case TYPE_f64: result->data.f64Value = -convert_to_f64(a); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for negation
     }
 
@@ -518,7 +518,7 @@ Value* math_abs(Value* a) {
         case TYPE_f32: result->data.f32Value = fabsf(convert_to_f32(a)); break;
         case TYPE_f64: result->data.f64Value = fabs(convert_to_f64(a)); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for absolute value
     }
 
@@ -544,7 +544,7 @@ Value* math_land(Value* a, Value* b) {
         case TYPE_u32: result->data.u32Value = convert_to_u32(a) & convert_to_u32(b); break;
         case TYPE_u64: result->data.u64Value = convert_to_u64(a) & convert_to_u64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for bitwise AND
     }
     return result;
@@ -569,7 +569,7 @@ Value* math_lor(Value* a, Value* b) {
         case TYPE_u32: result->data.u32Value = convert_to_u32(a) | convert_to_u32(b); break;
         case TYPE_u64: result->data.u64Value = convert_to_u64(a) | convert_to_u64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for bitwise OR
     }
     return result;
@@ -594,7 +594,7 @@ Value* math_lxor(Value* a, Value* b) {
         case TYPE_u32: result->data.u32Value = convert_to_u32(a) ^ convert_to_u32(b); break;
         case TYPE_u64: result->data.u64Value = convert_to_u64(a) ^ convert_to_u64(b); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for bitwise XOR
     }
     return result;
@@ -618,7 +618,7 @@ Value* math_lnot(Value* a) {
         case TYPE_u32: result->data.u32Value = ~convert_to_u32(a); break;
         case TYPE_u64: result->data.u64Value = ~convert_to_u64(a); break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch); // Unsupported type for bitwise NOT
     }
     return result;
@@ -653,7 +653,7 @@ Value* logic_eq(Value* a, Value* b) {
 Value* logic_ne(Value* a, Value* b) {
     Value* eqResult = logic_eq(a, b);
     Value* neResult = create_i8_value(!convert_to_i8(eqResult));
-    free(eqResult);
+    free_value(eqResult);
     return neResult;
 }
 
@@ -706,14 +706,14 @@ Value* logic_gt(Value* a, Value* b) {
 Value* logic_le(Value* a, Value* b) {
     Value* gtResult = logic_gt(a, b);
     Value* leResult = create_i8_value(!convert_to_i8(gtResult));
-    free(gtResult);
+    free_value(gtResult);
     return leResult;
 }
 
 Value* logic_ge(Value* a, Value* b) {
     Value* ltResult = logic_lt(a, b);
     Value* geResult = create_i8_value(!convert_to_i8(ltResult));
-    free(ltResult);
+    free_value(ltResult);
     return geResult;
 }
 
@@ -725,7 +725,7 @@ Value* logic_and(State* state, Node* lhs, Node* rhs) {
     if (convert_to_i8(a) == 0) {
         return a; // Short-circuit: if lhs is false, return false
     }
-    free(a);
+    free_value(a);
     Value* b = evaluate_node(state, rhs, NULL, NULL);
     if (!is_integer(b->type)) {
         error(ErrorType_TypeMismatch); // Ensure the value is an integer (boolean)
@@ -741,7 +741,7 @@ Value* logic_or(State* state, Node* lhs, Node* rhs) {
     if (convert_to_i8(a) != 0) {
         return a; // Short-circuit: if lhs is true, return true
     }
-    free(a);
+    free_value(a);
     Value* b = evaluate_node(state, rhs, NULL, NULL);
     if (!is_integer(b->type)) {
         error(ErrorType_TypeMismatch); // Ensure the value is an integer (boolean)
@@ -814,15 +814,15 @@ Value* evaluate_operation(int operator, State* state, Node* lhs, Node* rhs) {
         case OPERATE_ON_ONE_VALUE: {
             Value* a = evaluate_node(state, lhs, NULL, NULL);
             Value* result = operators[operator].function.oneValue(a);
-            free(a);
+            free_value(a);
             return result;
         }
         case OPERATE_ON_TWO_VALUES: {
             Value* a = evaluate_node(state, lhs, NULL, NULL); 
             Value* b = evaluate_node(state, rhs, NULL, NULL);
             Value* result = operators[operator].function.twoValues(a, b);
-            free(a);
-            free(b);
+            free_value(a);
+            free_value(b);
             return result;
         }
         case OPERATE_ON_ONE_NODE:

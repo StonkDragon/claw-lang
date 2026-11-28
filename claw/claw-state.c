@@ -51,6 +51,53 @@ void exit_scope(State* state) {
     }
 }
 
+void free_value(Value* value) {
+    if (value == NULL) return;
+
+    switch (value->type) {
+        case TYPE_string:
+            if (value->data.stringValue != NULL) {
+                free(value->data.stringValue);
+                value->data.stringValue = NULL; // Avoid dangling pointer
+            }
+            break;
+        case TYPE_list:
+            if (value->data.listValue != NULL) {
+                value->data.listValue->count = 0; // Reset count to avoid double free
+                value->data.listValue->capacity = 0; // Reset count to avoid double free
+                free(value->data.listValue->items);
+                value->data.listValue->items = NULL; // Avoid dangling pointer
+                free(value->data.listValue);
+            }
+            break;
+        case TYPE_id:
+            free(value->data.idValue);
+            value->data.idValue = NULL; // Avoid dangling pointer
+            break;
+        case TYPE_invokable:
+            // Free the invokable structure but not the function pointer
+            if (value->data.invokableValue != NULL) {
+                invokable inv = value->data.invokableValue;
+                if (inv->extraArgument != NULL) {
+                    free(inv->extraArgument); // Free the extra argument if allocated
+                    inv->extraArgument = NULL; // Avoid dangling pointer
+                }
+                if (inv->funcData != NULL) {
+                    // Free the function data structure
+                    free(inv->funcData);
+                    inv->funcData = NULL; // Avoid dangling pointer
+                }
+                free(inv);
+                value->data.invokableValue = NULL; // Avoid dangling pointer
+            }
+            break;
+        default:
+            // For other types, no additional memory to free
+            break;
+    }
+    free(value);
+}
+
 #pragma region Special Functions
 
 static Value* defun(State* state, Node* args, struct FunctionData* funcData, void* arg) {
@@ -450,7 +497,7 @@ static Value* convert_to_string(State* state, Node* args, struct FunctionData* f
         case TYPE_ptr:
             result->data.stringValue = (string) val->data.ptrValue; // Assuming the pointer is a string
             break;
-        case TYPE_list:
+        case TYPE_list: {
             struct {
                 size_t count;
                 size_t capacity;
@@ -475,8 +522,9 @@ static Value* convert_to_string(State* state, Node* args, struct FunctionData* f
             da_append(&buffer, ')');
             result->data.stringValue = buffer.items;
             break;
+        }
         default:
-            free(result);
+            free_value(result);
             fprintf(stderr, "Error: Cannot convert type %s to string\n", value_type_to_string[val->type]);
             error(ErrorType_TypeMismatch);
     }
@@ -500,7 +548,7 @@ static Value* convert_to_id(State* state, Node* args, struct FunctionData* funcD
             result->data.idValue = strdup(val->data.idValue);
             break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch);
     }
     return result;
@@ -608,7 +656,7 @@ static Value* convert_to_ptr(State* state, Node* args, struct FunctionData* func
             result->data.ptrValue = (ptr) val->data.stringValue;
             break;
         default:
-            free(result);
+            free_value(result);
             error(ErrorType_TypeMismatch);
     }
     return result;
@@ -808,9 +856,9 @@ struct FunctionData* create_arguments_from_list(size_t count, Node** list) {
             while (temp) {
                 Node* toFree = temp;
                 temp = temp->next;
-                free(toFree);
+                free_node(toFree);
             }
-            free(exprNode);
+            free_node(exprNode);
             free(funcData);
             return NULL; // Memory allocation failed
         }
@@ -952,7 +1000,13 @@ Value* ffi_call_function(State* state, Node* args, struct FunctionData* funcData
     ffi_type** argTypes = callData->argTypes;
     size_t argCount = callData->argCount;
     
-    void** argArray = (void**) malloc(argCount * sizeof(void*)); // Allocate memory for the argument array
+    void** argArray = NULL;
+    if (argCount > 0) {
+        argArray = (void**) malloc(sizeof(void*) * argCount);
+        if (argArray == NULL) {
+            error(ErrorType_MemoryAllocationFailed); // Handle memory allocation failure
+        }
+    }
     for (size_t i = 0; i < argCount; ++i) {
         Node* currentArgNode = args;
         if (currentArgNode == NULL) {
@@ -1014,7 +1068,6 @@ Value* ffi_call_function(State* state, Node* args, struct FunctionData* funcData
             argArray[i] = argCopy;
         } else {
             free(argArray);
-            free(argTypes);
             error(ErrorType_InvalidArgument); // Unsupported argument type
         }
     }
@@ -1053,23 +1106,8 @@ Value* ffi_call_function(State* state, Node* args, struct FunctionData* funcData
     } else if (returnType == &ffi_type_pointer) {
         result = create_ptr_value(*(void**) returnValue);
     } else {
-        if (returnValue != NULL) {
-            free(returnValue); // Free the allocated return value before erroring
-        }
-        for (size_t i = 0; i < argCount; ++i) {
-            free(argArray[i]); // Free each allocated argument
-        }
-        free(argArray); // Free the allocated argument array
         error(ErrorType_InvalidArgument); // Unsupported return type
     }
-
-    if (returnValue != NULL) {
-        free(returnValue); // Free the allocated return value
-    }
-    for (size_t i = 0; i < argCount; ++i) {
-        free(argArray[i]); // Free each allocated argument
-    }
-    free(argArray); // Free the allocated argument array
 
     return result; // Return the result of the function call
 }
@@ -1138,7 +1176,13 @@ Value* ffi_bind_function(State* state, Node* args, struct FunctionData* funcData
     // Prepare the call interface
     ffi_cif cif;
     size_t argCount = argTypesValue->data.listValue->count;
-    ffi_type** argTypes = (ffi_type**) malloc(argCount * sizeof(ffi_type*));
+    ffi_type** argTypes = NULL;
+    if (argCount > 0) {
+        argTypes = (ffi_type**) malloc(sizeof(ffi_type*) * argCount);
+        if (argTypes == NULL) {
+            error(ErrorType_MemoryAllocationFailed); // Handle memory allocation failure
+        }
+    }
     size_t actualArgCount = 0; // Count of non-string argument types
     for (size_t i = 0; i < argCount; ++i) {
         Value* argTypeValue = argTypesValue->data.listValue->items[i];
@@ -1146,7 +1190,9 @@ Value* ffi_bind_function(State* state, Node* args, struct FunctionData* funcData
             continue; // Skip string types, as they are only used as comments or for documentation purposes in this context
         }
         if (argTypeValue->type != TYPE_id) {
-            free(argTypes);
+            if (argTypes != NULL) {
+                free(argTypes); // Free the allocated argument types array if it was allocated
+            }
             error(ErrorType_InvalidArgument); // Argument type mismatch
         }
         argTypes[actualArgCount] = (ffi_type*) get_ffi_type(argTypeValue->data.idValue);
@@ -1156,7 +1202,9 @@ Value* ffi_bind_function(State* state, Node* args, struct FunctionData* funcData
     ffi_type* returnType = (ffi_type*) get_ffi_type(returnTypeValue->data.idValue);
 
     if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, actualArgCount, returnType, argTypes) != FFI_OK) {
-        free(argTypes);
+        if (argTypes != NULL) {
+            free(argTypes); // Free the allocated argument types array if it was allocated
+        }
         error(ErrorType_InvalidArgument); // Failed to prepare the call interface
     }
 
@@ -1364,7 +1412,7 @@ void free_state(State* state) {
     // Free all values in the state
     for (size_t i = 0; i < state->values.count; ++i) {
         free(state->values.items[i].name);
-        free(state->values.items[i].value);
+        free_value(state->values.items[i].value);
     }
     free(state->values.items);
     free(state->scopes.items);

@@ -2,8 +2,11 @@
 #define CLAW_TYPE_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef struct Value Value;
+
+void free_value(Value* value);
 
 enum ValueType {
     TYPE_i8,
