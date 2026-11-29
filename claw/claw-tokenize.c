@@ -110,7 +110,6 @@ Node *tokenize_expression(const char **input, const char *start) {
 
 Node *tokenize_string(const char **input, const char *start) {
   expect(input, start, '"');
-  const char *begin = *input;
 
   struct {
     char *items;
@@ -174,7 +173,6 @@ Node *tokenize_symbol(const char **input, const char *start) {
 }
 
 Node *tokenize_number(const char **input, const char *start) {
-  const char *begin = *input;
   bool isFloat = false;
 
   struct {

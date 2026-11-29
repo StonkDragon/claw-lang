@@ -154,6 +154,8 @@ enum ValueType id_to_type(const char *id) {
     return TYPE_id;
   else if (strcmp(id, "varargs") == 0)
     return TYPE_c_varargs;
+  else if (strcmp(id, "nil") == 0 || strcmp(id, "any") == 0)
+    return TYPE_nil;
   else
     return TYPE_undefined; // Unknown type
 }
@@ -442,89 +444,6 @@ static Value *ensure_number(Value *value) {
   return value;
 }
 
-static Value *print_value(State *state, Node *args,
-                          struct FunctionData *funcData, void *arg) {
-  Value *value = get_value(state, "value");
-  if (value != NULL) {
-    print_to(value, state->output);
-    fprintf(state->output, "\n");
-  }
-  return value;
-}
-
-static Value *read_value(State *state, Node *args,
-                         struct FunctionData *funcData, void *arg) {
-  Value *promptValue = ensure_type(get_value(state, "prompt"), TYPE_string);
-  print_to(promptValue, stdout);
-  printf(": ");
-  fflush(stdout);
-
-  struct {
-    size_t count;
-    size_t capacity;
-    char *items;
-  } inputBuffer = {0};
-
-  int ch;
-  while ((ch = getchar()) != EOF && ch != '\n') {
-    da_append(&inputBuffer, (char)ch);
-  }
-  da_append(&inputBuffer, '\0');
-  Value *value = create_string_value(inputBuffer.items);
-  free(inputBuffer.items); // Free the temporary input buffer
-  return value;
-}
-
-static Value *read_file_internal(const char *filename) {
-  FILE *file = fopen(filename, "r");
-  if (!file) {
-    perror("Failed to open file");
-    return NULL;
-  }
-
-  fseek(file, 0, SEEK_END);
-  long length = ftell(file);
-  fseek(file, 0, SEEK_SET);
-
-  char *buffer = (char *)malloc(length + 1);
-  if (!buffer) {
-    fclose(file);
-    perror("Failed to allocate memory for file content");
-    return NULL;
-  }
-
-  fread(buffer, 1, length, file);
-  buffer[length] = '\0'; // Null-terminate the string
-
-  fclose(file);
-
-  Value *val = create_string_value(buffer);
-  free(buffer); // Free the temporary buffer
-  return val;
-}
-
-static Value *read_file(State *state, Node *args, struct FunctionData *funcData,
-                        void *arg) {
-  Value *filenameValue = ensure_type(get_value(state, "filename"), TYPE_string);
-  return read_file_internal(filenameValue->data.stringValue);
-}
-
-static Value *write_file(State *state, Node *args,
-                         struct FunctionData *funcData, void *arg) {
-  Value *filenameValue = ensure_type(get_value(state, "filename"), TYPE_string);
-  Value *contentValue = ensure_type(get_value(state, "content"), TYPE_string);
-
-  FILE *file = fopen(filenameValue->data.stringValue, "w");
-  if (!file) {
-    perror("Failed to open file for writing");
-    return NULL;
-  }
-
-  int ret = fprintf(file, "%s", contentValue->data.stringValue);
-  fclose(file);
-  return create_i32_value(ret); // Return the number of characters written
-}
-
 static Value *set_value_internal(State *state, Node *args,
                                  struct FunctionData *funcData, void *arg) {
   Value *nameValue = ensure_type(get_value(state, "name"), TYPE_id);
@@ -619,6 +538,9 @@ static Value *set_ptr(State *state, Node *args, struct FunctionData *funcData,
     case TYPE_string:
       *(char**)ptr = valueValue->data.stringValue;
       break;
+    case TYPE_id:
+      *(char**)ptr = valueValue->data.idValue;
+      break;
     default:
       error(ErrorType_TypeMismatch);
   }
@@ -670,6 +592,9 @@ static Value* get_ptr(State *state, Node *args, struct FunctionData *funcData, v
             break;
         case TYPE_string:
             result->data.stringValue = strdup(*(char**)ptr);
+            break;
+        case TYPE_id:
+            result->data.idValue = strdup(*(char**)ptr);
             break;
         default:
             assert(0 && "Unsupported type for get_ptr");
@@ -889,6 +814,47 @@ static Value *get_type_of(State *state, Node *args,
   return result;
 }
 
+static Value *get_size_of(State *state, Node *args, struct FunctionData *funcData,
+                          void *arg) {
+  Value *val = get_value(state, "value");
+  if (val == NULL) {
+    error(ErrorType_NoValueProvided);
+  }
+
+  Value *result = (Value *)malloc(sizeof(Value));
+  result->type = TYPE_i64;
+
+  switch (val->type) {
+    #define CASE_SIZEOF(_type) \
+      case TYPE_##_type: \
+        result->data.i64Value = sizeof(_type); \
+        break;
+    CASE_SIZEOF(i8)
+    CASE_SIZEOF(i16)
+    CASE_SIZEOF(i32)
+    CASE_SIZEOF(i64)
+    CASE_SIZEOF(u8)
+    CASE_SIZEOF(u16)
+    CASE_SIZEOF(u32)
+    CASE_SIZEOF(u64)
+    CASE_SIZEOF(f32)
+    CASE_SIZEOF(f64)
+    CASE_SIZEOF(ptr)
+    CASE_SIZEOF(list)
+    CASE_SIZEOF(string)
+    CASE_SIZEOF(id)
+    CASE_SIZEOF(invokable)
+  
+  case TYPE_nil:
+    result->data.i64Value = 0; // Size of nil is 0
+    break;
+  default:
+    free_value(result);
+    error(ErrorType_TypeMismatch);
+  }
+  return result;
+}
+
 static Value *convert_to_ptr(State *state, Node *args,
                              struct FunctionData *funcData, void *arg) {
   Value *val = get_value(state, "value");
@@ -935,15 +901,6 @@ static Value *convert_to_ptr(State *state, Node *args,
     error(ErrorType_TypeMismatch);
   }
   return result;
-}
-
-static Value *exit_program(State *state, Node *args,
-                           struct FunctionData *funcData, void *arg) {
-  Value *exitCodeValue = get_value(state, "exit_code");
-  if (exitCodeValue == NULL) {
-    error(ErrorType_NoValueProvided);
-  }
-  exit(convert_to_i32(exitCodeValue));
 }
 
 static Value *is_list_empty(State *state, Node *args,
@@ -1334,7 +1291,7 @@ static ffi_type *get_ffi_type(enum ValueType typeName, bool doVariadicPromotion)
         [TYPE_string] = &ffi_type_pointer,
         [TYPE_nil] = &ffi_type_void,
         [TYPE_list] = NULL,
-        [TYPE_id] = NULL,
+        [TYPE_id] = &ffi_type_pointer,
         [TYPE_invokable] = NULL,
         [TYPE_c_varargs] = NULL
     };
@@ -1353,7 +1310,7 @@ static ffi_type *get_ffi_type(enum ValueType typeName, bool doVariadicPromotion)
         [TYPE_string] = &ffi_type_pointer,
         [TYPE_nil] = &ffi_type_void,
         [TYPE_list] = NULL,
-        [TYPE_id] = NULL,
+        [TYPE_id] = &ffi_type_pointer,
         [TYPE_invokable] = NULL,
         [TYPE_c_varargs] = NULL
     };
@@ -1645,6 +1602,15 @@ static char *file_data(const char *filename) {
 
 static Value *import_module(State *state, Node *args,
                             struct FunctionData *funcData, void *arg) {
+
+  static struct {
+    size_t count;
+    size_t capacity;
+    struct module_item {
+      char *path;
+      Value *moduleValue;
+    } *items;
+  } importedModules = {0}; // Keep track of imported modules to avoid re-importing
   Value *moduleNameValue =
       ensure_type(get_value(state, "module_name"), TYPE_string);
   const char *moduleName = moduleNameValue->data.stringValue;
@@ -1669,6 +1635,12 @@ static Value *import_module(State *state, Node *args,
     error(ErrorType_ModuleNotFound); // Module not found in any library path
   }
 
+  for (size_t i = 0; i < importedModules.count; ++i) {
+    if (strcmp(importedModules.items[i].path, moduleName) == 0) {
+      return importedModules.items[i].moduleValue; // Return the already imported module value
+    }
+  }
+
   const char *input = moduleData;
   Node *rootNode = tokenize(&input, input);
   Value *result = NULL;
@@ -1676,6 +1648,11 @@ static Value *import_module(State *state, Node *args,
     result = evaluate_node(state, rootNode, funcData, arg);
     rootNode = rootNode->next; // Move to the next node
   }
+
+  struct module_item newModule;
+  newModule.path = strdup(moduleName); // Store the module name
+  newModule.moduleValue = result;      // Store the evaluated module value
+  da_append(&importedModules, newModule); // Add the module to the list of imported modules
 
   free(moduleData); // Free the module data after evaluation
   return result;    // Return the result of the module evaluation
@@ -1749,13 +1726,19 @@ State *create_state() {
   set_value(state, "while", create_invokable_value(create_invokable(logic_while, NULL, NULL)));
   set_value(state, "for", create_invokable_value(create_invokable(logic_for, NULL, NULL)));
   set_value(state, "lambda", create_invokable_value(create_invokable(lambda, NULL, NULL)));
-
-  set_value(state, "print", create_invokable_value(create_invokable(print_value, create_arguments(1, "value", TYPE_nil), NULL)));
-  set_value(state, "read", create_invokable_value(create_invokable(read_value, create_arguments(1, "prompt", TYPE_string), NULL)));
   set_value(state, "set", create_invokable_value(create_invokable(set_value_internal, create_arguments(2, "name", TYPE_id, "value", TYPE_nil), NULL)));
   set_value(state, "get", create_invokable_value(create_invokable(get_value_internal, create_arguments(1, "name", TYPE_id), NULL)));
   set_value(state, "set-ptr", create_invokable_value(create_invokable(set_ptr, create_arguments(3, "ptr", TYPE_ptr, "type", TYPE_id, "value", TYPE_nil), NULL)));
   set_value(state, "get-ptr", create_invokable_value(create_invokable(get_ptr, create_arguments(2, "ptr", TYPE_ptr, "type", TYPE_id), NULL)));
+  set_value(state, "import", create_invokable_value(create_invokable(import_module, create_arguments(1, "module_name", TYPE_string), NULL)));
+  set_value(state, "defun-foreign", create_invokable_value(create_invokable(ffi_bind_function, NULL, NULL)));
+  set_value(state, "load-library", create_invokable_value(create_invokable(ffi_load_library, create_arguments(1, "library_name", TYPE_string), NULL)));
+
+  set_value(state, "true", create_i8_value(1));
+  set_value(state, "false", create_i8_value(0));
+  Value *nil();
+  set_value(state, "nil", nil());
+
   set_value(state, "+", create_invokable_value(create_invokable(operator, NULL, "+")));
   set_value(state, "-", create_invokable_value(create_invokable(operator, NULL, "-")));
   set_value(state, "*", create_invokable_value(create_invokable(operator, NULL, "*")));
@@ -1770,13 +1753,9 @@ State *create_state() {
   set_value(state, "and", create_invokable_value(create_invokable(operator, NULL, "and")));
   set_value(state, "or", create_invokable_value(create_invokable(operator, NULL, "or")));
   set_value(state, "not", create_invokable_value(create_invokable(operator, NULL, "not")));
-  set_value(state, "eval", create_invokable_value(create_invokable(eval, create_arguments(1, "code", TYPE_string), NULL)));
-  set_value(state, "exit", create_invokable_value(create_invokable(exit_program, create_arguments(1, "exit_code", TYPE_i32), NULL)));
 
-  set_value(state, "true", create_i8_value(1));
-  set_value(state, "false", create_i8_value(0));
-  Value *nil();
-  set_value(state, "nil", nil());
+  set_value(state, "eval", create_invokable_value(create_invokable(eval, create_arguments(1, "code", TYPE_string), NULL)));
+
   set_value(state, "list-empty", make_list(state, NULL, NULL, NULL));
   set_value(state, "list-empty?", create_invokable_value(create_invokable(is_list_empty, create_arguments(1, "list", TYPE_list), NULL)));
   set_value(state, "list-head", create_invokable_value(create_invokable(list_head, create_arguments(1, "list", TYPE_list), NULL)));
@@ -1787,12 +1766,6 @@ State *create_state() {
   set_value(state, "list-get", create_invokable_value(create_invokable(list_get, create_arguments(2, "list", TYPE_list, "index", TYPE_i64), NULL)));
   set_value(state, "list-set", create_invokable_value(create_invokable(list_set, create_arguments(3, "list", TYPE_list, "index", TYPE_i64, "value", TYPE_nil), NULL)));
   set_value(state, "is-list", create_invokable_value(create_invokable(is_list_function, create_arguments(1, "value"), NULL)));
-
-  set_value(state, "defun-foreign", create_invokable_value(create_invokable(ffi_bind_function, NULL, NULL)));
-  set_value(state, "to-cstr", create_invokable_value(create_invokable(ffi_convert_to_cstring, create_arguments(1, "value", TYPE_string), NULL)));
-  set_value(state, "load-library", create_invokable_value(create_invokable(ffi_load_library, create_arguments(1, "library_name", TYPE_string), NULL)));
-
-  set_value(state, "import", create_invokable_value(create_invokable(import_module, create_arguments(1, "module_name", TYPE_string), NULL)));
 
   set_value(state, "i8", create_invokable_value(create_invokable(convert_types, create_arguments(1, "value", TYPE_nil), (void *)TYPE_i8)));
   set_value(state, "u8", create_invokable_value(create_invokable(convert_types, create_arguments(1, "value", TYPE_nil), (void *)TYPE_u8)));
@@ -1808,6 +1781,7 @@ State *create_state() {
   set_value(state, "string", create_invokable_value(create_invokable(convert_to_string, create_arguments(1, "value", TYPE_nil), (void *)TYPE_string)));
   set_value(state, "id", create_invokable_value(create_invokable(convert_to_id, create_arguments(1, "value", TYPE_nil), (void *)TYPE_id)));
   set_value(state, "type-of", create_invokable_value(create_invokable(get_type_of, create_arguments(1, "value", TYPE_nil), NULL)));
+  set_value(state, "size-of", create_invokable_value(create_invokable(get_size_of, create_arguments(1, "value", TYPE_nil), NULL)));
 
   enter_scope(state); // Start with an initial scope
   return state;

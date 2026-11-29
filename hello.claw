@@ -7,32 +7,153 @@
 (fclose file)
 (set 'file nil)
 
-(defun 'prompt ("prompt" 'string)
-    (printf "%s: " prompt)
-    (fflush (getStdout))
-    (set 'buffer (list))
-    (while (and (ne (set 'ch (getchar)) -1) (ne (i64 ch) 10)) ;; 10 is the ASCII code for newline
-        (set 'buffer (list-append buffer ch)))
-    (set 'buffer (list-append buffer 0)) ;; Null-terminate the string
-    (set 'size (list-length buffer))
-    (set 'p (malloc size))
-    (for 'i 0 (lt i size) (+ i 1)
-        (set 'current-ptr (+ (i64 p) i))
-        (set-ptr (ptr current-ptr) 'i8 (list-get buffer i)))
-    (set 'result (string p))
-    result)
+(defun 'assert (condition 'i32 message 'string)
+    (if (eq condition 0)
+        (begin
+            (printf "Assertion failed: %s\n" message)
+            (exit 1))))
 
-(puts (file-read "output.txt"))
-(printf "Hello, %s!\n" (prompt "Enter your name"))
+(defun 'array-length-ptr (array 'ptr)
+    (ptr (+ (i64 array) 0)))
 
-(defun 'main ()
-    (InitWindow 800 600 "Hello from FFI!")
-    (SetTargetFPS 60)
-    (while (not (WindowShouldClose))
-        (BeginDrawing)
-        (ClearBackground 0xFFFFFFFF)
-        (DrawText "Hello from Claw!" 10 10 20 0xFF000000)
-        (EndDrawing))
-    (CloseWindow))
+(defun 'array-capacity-ptr (array 'ptr)
+    (ptr (+ (i64 array) 8)))
 
-(main)
+(defun 'array-type-ptr (array 'ptr)
+    (ptr (+ (i64 array) 16)))
+
+(defun 'array-items-ptr (array 'ptr)
+    (ptr (+ (i64 array) 24)))
+
+(defun 'array-nth-item-ptr (array 'ptr index 'i64 type 'id)
+    (ptr (+ (i64 (get-ptr (array-items-ptr array) 'ptr)) (* index (size-of type)))))
+
+(defun 'array-create (initial-capacity 'i64 type 'id)
+    (set 'array (malloc 32)) ;; Allocate memory for the array structure
+    (set-ptr (array-length-ptr array) 'i64 0) ;; count
+    (set-ptr (array-capacity-ptr array) 'i64 initial-capacity) ;; capacity
+    (set-ptr (array-type-ptr array) 'id type) ;; type
+    (set-ptr (array-items-ptr array) 'ptr (malloc (* initial-capacity (size-of type)))) ;; items
+    array)
+
+(defun 'array-length (array 'ptr)
+    (get-ptr (array-length-ptr array) 'i64))
+
+(defun 'array-capacity (array 'ptr)
+    (get-ptr (array-capacity-ptr array) 'i64))
+
+(defun 'array-type (array 'ptr)
+    (get-ptr (array-type-ptr array) 'id))
+
+(defun 'array-items (array 'ptr)
+    (get-ptr (array-items-ptr array) 'ptr))
+
+(defun 'array-append (array 'ptr item 'any)
+    (set 'count (array-length array))
+    (set 'capacity (array-capacity array))
+    (set 'type (array-type array))
+    (set 'items (array-items array))
+    (printf "array-append: %p\n" array)
+    (assert (eq type (type-of item)) "Type mismatch in array append")
+    (printf "array-append: count=%d, capacity=%d, type=%s\n" count capacity (string type))
+    (if (ge count capacity) (
+        ;; Resize the array
+        (printf "array-append: resizing array from capacity %d to %d\n" capacity (* capacity 2))
+        (set 'new-capacity (* capacity 2))
+        (set 'new-items (realloc items (* new-capacity (size-of type))))
+        (set-ptr (array-capacity-ptr array) 'i64 new-capacity)
+        (set-ptr (array-items-ptr array) 'ptr new-items)))
+    ;; Append the new item
+    (printf "array-append: appending item\n")
+    (set-ptr (array-nth-item-ptr array count type) type item)
+    (printf "array-append: item appended at index %d\n" count)
+    ;; Increment the count
+    (set-ptr (array-length-ptr array) 'i64 (+ count 1)))
+
+(defun 'array-prepend (array 'ptr item 'any)
+    (set 'count (array-length array))
+    (set 'capacity (array-capacity array))
+    (set 'type (array-type array))
+    (set 'items (array-items array))
+    (assert (eq type (type-of item)) "Type mismatch in array prepend")
+    (array-append array item) ;; Ensure there's enough space
+    ;; Shift existing items to the right
+    (memmove (array-nth-item-ptr array 1 type) (array-nth-item-ptr array 0 type) (* count (size-of type)))
+    ;; Insert the new item at the beginning
+    (set-ptr (array-nth-item-ptr array 0 type) type item))
+
+(defun 'array-get (array 'ptr index 'i64)
+    (set 'count (array-length array))
+    (set 'capacity (array-capacity array))
+    (set 'type (array-type array))
+    (set 'items (array-items array))
+    (assert (and (ge index 0) (lt index count)) "Index out of bounds in array get")
+    (get-ptr (array-nth-item-ptr array index type) type))
+
+(defun 'array-set (array 'ptr index 'i64 item 'any)
+    (set 'count (array-length array))
+    (set 'capacity (array-capacity array))
+    (set 'type (array-type array))
+    (set 'items (array-items array))
+    (assert (and (ge index 0) (lt index count)) "Index out of bounds in array set")
+    (assert (eq type (type-of item)) "Type mismatch in array set")
+    (set-ptr (array-nth-item-ptr array index type) type item))
+
+(defun 'array-print (array 'ptr)
+    (set 'count (array-length array))
+    (set 'type (array-type array))
+    (printf "Array length: %d\n" count)
+    (printf "Array type: %s\n" (string type))
+    (printf "Array items:\n")
+    (for 'i 0 (lt i count) (+ i 1)
+        (set 'item (get-ptr (array-nth-item-ptr array i type) type))
+        (printf "  [%ld]: %s\n" i (string item))))
+
+(set 'myarray (array-create 4 'i32))
+(printf "array-create: %p\n" myarray)
+
+(array-append myarray 42)
+(array-append myarray 100)
+(array-append myarray 7)
+(array-append myarray 99)
+(array-append myarray 123) ;; This should trigger a resize
+
+(array-print myarray)
+
+(array-prepend myarray 55) ;; This should shift existing items to the right
+
+(array-print myarray)
+(set 'first-item (array-get myarray 0))
+(set 'second-item (array-get myarray 1))
+(printf "First item: %d\n" first-item)
+(printf "Second item: %d\n" second-item)
+
+;; (defun 'prompt ("prompt" 'string)
+;;     (printf "%s: " prompt)
+;;     (fflush (getStdout))
+;;     (set 'buffer (list))
+;;     (while (and (ne (set 'ch (getchar)) -1) (ne (i64 ch) 10)) ;; 10 is the ASCII code for newline
+;;         (set 'buffer (list-append buffer ch)))
+;;     (set 'buffer (list-append buffer 0)) ;; Null-terminate the string
+;;     (set 'size (list-length buffer))
+;;     (set 'p (malloc size))
+;;     (for 'i 0 (lt i size) (+ i 1)
+;;         (set 'current-ptr (+ (i64 p) i))
+;;         (set-ptr (ptr current-ptr) 'i8 (list-get buffer i)))
+;;     (set 'result (string p))
+;;     result)
+
+;; (puts (file-read "output.txt"))
+;; (set 'name (prompt "Enter your name"))
+
+;; (defun 'main ()
+;;     (InitWindow 800 600 "Hello from FFI!")
+;;     (SetTargetFPS 60)
+;;     (while (not (WindowShouldClose))
+;;         (BeginDrawing)
+;;         (ClearBackground 0xFFFFFFFF)
+;;         (DrawText (TextFormat "Hello, %s!" name) 10 10 20 0xFF000000)
+;;         (EndDrawing))
+;;     (CloseWindow))
+
+;; (main)

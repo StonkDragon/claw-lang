@@ -390,6 +390,7 @@ create(invokable);
 
 Value* math_add(Value* a, Value* b) {
     if (!is_numeric(a->type) || !is_numeric(b->type)) {
+        fprintf(stderr, "Error: Cannot add non-numeric types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are numeric
     }
 
@@ -418,6 +419,7 @@ Value* math_add(Value* a, Value* b) {
 
 Value* math_sub(Value* a, Value* b) {
     if (!is_numeric(a->type) || !is_numeric(b->type)) {
+        fprintf(stderr, "Error: Cannot subtract non-numeric types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are numeric
     }
 
@@ -446,6 +448,7 @@ Value* math_sub(Value* a, Value* b) {
 
 Value* math_mul(Value* a, Value* b) {
     if (!is_numeric(a->type) || !is_numeric(b->type)) {
+        fprintf(stderr, "Error: Cannot multiply non-numeric types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are numeric
     }
 
@@ -474,6 +477,7 @@ Value* math_mul(Value* a, Value* b) {
 
 Value* math_div(Value* a, Value* b) {
     if (!is_numeric(a->type) || !is_numeric(b->type)) {
+        fprintf(stderr, "Error: Cannot divide non-numeric types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are numeric
     }
 
@@ -502,6 +506,7 @@ Value* math_div(Value* a, Value* b) {
 
 Value* math_mod(Value* a, Value* b) {
     if (!is_integer(a->type) || !is_integer(b->type)) {
+        fprintf(stderr, "Error: Cannot perform modulus on non-integer types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are integers
     }
 
@@ -584,6 +589,7 @@ Value* math_abs(Value* a) {
 
 Value* math_land(Value* a, Value* b) {
     if (!is_integer(a->type) || !is_integer(b->type)) {
+        fprintf(stderr, "Error: Cannot perform bitwise AND on non-integer types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are integers
     }
 
@@ -609,6 +615,7 @@ Value* math_land(Value* a, Value* b) {
 
 Value* math_lor(Value* a, Value* b) {
     if (!is_integer(a->type) || !is_integer(b->type)) {
+        fprintf(stderr, "Error: Cannot perform bitwise OR on non-integer types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are integers
     }
 
@@ -634,6 +641,7 @@ Value* math_lor(Value* a, Value* b) {
 
 Value* math_lxor(Value* a, Value* b) {
     if (!is_integer(a->type) || !is_integer(b->type)) {
+        fprintf(stderr, "Error: Cannot perform bitwise XOR on non-integer types: %s and %s\n", value_type_to_string[a->type], value_type_to_string[b->type]);
         error(ErrorType_TypeMismatch); // Ensure both values are integers
     }
 
@@ -659,6 +667,7 @@ Value* math_lxor(Value* a, Value* b) {
 
 Value* math_lnot(Value* a) {
     if (!is_integer(a->type)) {
+        fprintf(stderr, "Error: Cannot perform bitwise NOT on non-integer type: %s\n", value_type_to_string[a->type]);
         error(ErrorType_TypeMismatch); // Ensure the value is an integer
     }
 

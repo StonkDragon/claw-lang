@@ -8,3 +8,4 @@
 (defun-foreign 'SetTargetFPS (fps 'i32))
 (defun-foreign 'DrawText (text 'string x 'i32 y 'i32 size 'i32 color 'i32))
 (defun-foreign 'CloseWindow)
+(defun-foreign 'TextFormat ("format" 'string 'varargs) 'string)
