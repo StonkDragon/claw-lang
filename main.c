@@ -2,31 +2,65 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 #include "claw/claw-tokenize.h"
-#include "claw/claw.h"
+#include "claw/claw-parse.h"
+#include "claw/claw-emit.h"
 
-char* read_file(const char* filename) {
-    FILE* file = fopen(filename, "rb");
-    if (!file) {
-        fprintf(stderr, "Could not open file: %s\n", filename);
-        return NULL;
+void print_nodes(NodeList nodes, int indent);
+
+void print_node(Node node, int indent) {
+    for (int j = 0; j < indent; j++) {
+        printf("  ");
     }
+    switch (node.type) {
+        case NODE_INTEGER:
+            printf("Integer: %lld\n", (long long)node.value.intValue);
+            break;
+        case NODE_FLOAT:
+            printf("Float: %f\n", node.value.floatValue);
+            break;
+        case NODE_STRING:
+            printf("String: \"%s\"\n", node.value.strValue);
+            break;
+        case NODE_ID:
+            printf("ID: '%s\n", node.value.idValue);
+            break;
+        case NODE_SYMBOL:
+            printf("Symbol: %s\n", node.value.symbolValue);
+            break;
+        case NODE_EXPRESSION:
+            printf("Expression:\n");
+            print_nodes(node.value.expressionValue, indent + 1);
+            break;
+        default:
+            printf("Unknown node type\n");
+    }
+}
 
-    fseek(file, 0, SEEK_END);
-    long length = ftell(file);
-    fseek(file, 0, SEEK_SET);
+void print_nodes(NodeList nodes, int indent) {
+    for (size_t i = 0; i < nodes.count; i++) {
+        Node node = nodes.items[i];
+        print_node(node, indent);
+    }
+}
 
-    char* buffer = malloc(length + 1);
+char* format(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int size = vsnprintf(NULL, 0, fmt, args) + 1; // +1 for null terminator
+    va_end(args);
+
+    char* buffer = malloc(size);
     if (!buffer) {
-        fprintf(stderr, "Memory allocation failed\n");
-        fclose(file);
-        return NULL;
+        fprintf(stderr, "Memory allocation failed in format()\n");
+        exit(EXIT_FAILURE);
     }
 
-    fread(buffer, 1, length, file);
-    buffer[length] = '\0';
-    fclose(file);
+    va_start(args, fmt);
+    vsnprintf(buffer, size, fmt, args);
+    va_end(args);
 
     return buffer;
 }
@@ -37,30 +71,22 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    State* state = create_state();
-    if (!state) {
-        fprintf(stderr, "Failed to create state\n");
-        return 1;
-    }
+    const char* fileName = argv[1];
 
-    const char* script = read_file(argv[1]);
-    if (!script) {
-        free_state(state);
-        return 1;
-    }
+    Tokenizer tokenizer = create_tokenizer(fileName);
+    TokenList tokens = tokenize(&tokenizer);
 
-    Node* root = tokenize(&script, script);
-    if (!root) {
-        fprintf(stderr, "Tokenization failed\n");
-        free((void*) script);
-        free_state(state);
-        return 1;
-    }
+    Parser parser = create_parser(tokens);
+    NodeList nodes = parse(&parser);
 
-    while (root) {
-        evaluate_node(state, root, NULL, NULL);
-        root = root->next;
-    }
+    FILE* output = stdout; // Or any other file you want to write to
+    Emitter emitter = create_emitter(nodes, output);
 
+    da_append(&emitter.libraryPaths, "."); // Add the current directory to the library paths
+    da_append(&emitter.libraryPaths, "./lib"); // Add the ./lib directory to the library paths
+    da_append(&emitter.libraryPaths, format("%s/.claw/libs", getenv("HOME"))); // Add the user's home lib directory to the library paths
+
+    emit(&emitter);
+    
     return 0;
 }

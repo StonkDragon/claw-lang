@@ -2,238 +2,304 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 #include "claw-tokenize.h"
 
-static void skip_comments(const char **input) {
-  while (**input == ';' && *(*input + 1) == ';') {
-    // Skip the comment line
-    while (**input != '\n' && **input != '\0') {
-      (*input)++;
+static inline char peek(Tokenizer* tokenizer) {
+    return *tokenizer->data;
+}
+
+static inline char peek_next(Tokenizer* tokenizer) {
+    if (peek(tokenizer) == '\0') {
+        return '\0';
     }
-    if (**input == '\n') {
-      (*input)++; // Move past the newline character
-    }
-  }
+    return *(tokenizer->data + 1);
 }
 
-static void skip_whitespace(const char **input) {
-  while (**input == ' ' || **input == '\t' || **input == '\n' ||
-         **input == '\r') {
-    (*input)++;
-  }
-}
-
-static void skip_whitespace_and_comments(const char **input) {
-  const char *originalInput = *input;
-  do {
-    originalInput = *input;
-    skip_whitespace(input);
-    skip_comments(input);
-  } while (*input !=
-           originalInput); // Continue until no more whitespace is skipped
-}
-
-void expect(const char **input, const char *start, char expected) {
-  if (**input != expected) {
-    fprintf(stderr, "Expected '%c' at position %zu but found '%c'\n", expected,
-            (size_t)(*input - start), **input);
+#if __has_attribute(noreturn)
+__attribute__((noreturn))
+#endif
+static inline void tokenizer_fail_with_message(Tokenizer* tokenizer, const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "%s:%d:%d: ", tokenizer->location.fileName, tokenizer->location.line, tokenizer->location.column);
+    vfprintf(stderr, format, args);
+    fprintf(stderr, "\n");
+    va_end(args);
     exit(EXIT_FAILURE);
-  }
-  (*input)++;
 }
 
-char peek(const char *input) { return *input; }
-
-Node *tokenize(const char **input, const char *start) {
-  skip_whitespace_and_comments(input);
-
-  if (peek(*input) == '\0') {
-    return NULL; // End of input
-  }
-
-  Node *node = NULL;
-
-  if (peek(*input) == '(') {
-    node = tokenize_expression(input, start);
-  } else if (peek(*input) == '"') {
-    node = tokenize_string(input, start);
-  } else if (peek(*input) == '\'') {
-    node = tokenize_id(input, start);
-  } else if (isdigit(peek(*input)) ||
-             (peek(*input) == '-' && isdigit(peek(*(input + 1))))) {
-    node = tokenize_number(input, start);
-  } else if (isalnum(peek(*input)) ||
-             strchr("_+-*/=<>!?@#$%^&|~", peek(*input))) {
-    node = tokenize_symbol(input, start);
-  } else if (peek(*input) == ')') {
-    return NULL; // End of expression
-  } else {
-    fprintf(stderr, "Unexpected character '%c' at position %zu\n", peek(*input),
-            (size_t)(*input - start));
-    exit(EXIT_FAILURE);
-  }
-
-  if (peek(*input) == '\0') {
-    return node; // End of input after token
-  }
-  node->next = tokenize(input, start); // Recursively tokenize the next part
-  return node;
-}
-
-Node *tokenize_expression(const char **input, const char *start) {
-  expect(input, start, '(');
-  Node *head = NULL;
-  Node *tail = NULL;
-  while (peek(*input) != ')' && peek(*input) != '\0') {
-    Node *newNode = tokenize(input, start);
-    if (newNode == NULL) {
-      break; // No more tokens
+static void expect(Tokenizer* tokenizer, char expected) {
+    if (peek(tokenizer) != expected) {
+        tokenizer_fail_with_message(tokenizer, "Expected '%c', but found '%c'", expected, peek(tokenizer));
     }
-    if (head == NULL) {
-      head = newNode;
-      tail = newNode;
+}
+
+static char consume(Tokenizer* tokenizer) {
+    char currentChar = peek(tokenizer);
+    if (currentChar == '\0') {
+        tokenizer_fail_with_message(tokenizer, "Unexpected end of input");
+    }
+    tokenizer->data++;
+    if (currentChar == '\n') {
+        tokenizer->location.line++;
+        tokenizer->location.column = 1;
     } else {
-      tail->next = newNode;
-      tail = newNode;
+        tokenizer->location.column++;
     }
-    skip_whitespace_and_comments(input);
-  }
-  expect(input, start, ')');
-
-  Node *expressionNode = (Node *)malloc(sizeof(Node));
-  expressionNode->type = NODE_EXPRESSION;
-  expressionNode->value.expressionValue = head;
-  expressionNode->next = NULL;
-  return expressionNode; // Return the head of the linked list
+    return currentChar;
 }
 
-Node *tokenize_string(const char **input, const char *start) {
-  expect(input, start, '"');
+static void skip_comments(Tokenizer* tokenizer) {
+    while (peek(tokenizer) == ';') {
+        // Skip the comment line
+        while (peek(tokenizer) != '\n' && peek(tokenizer) != '\0') {
+            consume(tokenizer);
+        }
+        if (peek(tokenizer) == '\n') {
+            consume(tokenizer); // Move past the newline character
+        }
+    }
+}
 
-  struct {
-    char *items;
-    size_t count;
-    size_t capacity;
-  } strBuilder = {NULL, 0, 0};
+static void skip_whitespace(Tokenizer* tokenizer) {
+    while (peek(tokenizer) == ' ' || peek(tokenizer) == '\t' || peek(tokenizer) == '\n' || peek(tokenizer) == '\r') {
+        consume(tokenizer);
+    }
+}
 
-  while (peek(*input) != '"' && peek(*input) != '\0') {
-    if (peek(*input) == '\\') {
-      (*input)++; // Skip the backslash
-      switch (peek(*input)) {
-      case 'n':
-        da_append(&strBuilder, '\n');
-        break;
-      case 't':
-        da_append(&strBuilder, '\t');
-        break;
-      case 'r':
-        da_append(&strBuilder, '\r');
-        break;
-      case '\\':
-        da_append(&strBuilder, '\\');
-        break;
-      case '"':
-        da_append(&strBuilder, '"');
-        break;
-      default:
-        fprintf(stderr, "Unknown escape sequence '\\%c' at position %zu\n",
-                peek(*input), (size_t)(*input - start));
+static void skip_whitespace_and_comments(Tokenizer* tokenizer) {
+    const char *originalInput = tokenizer->data;
+    do {
+        originalInput = tokenizer->data;
+        skip_whitespace(tokenizer);
+        skip_comments(tokenizer);
+    } while (tokenizer->data != originalInput); // Continue until no more whitespace is skipped
+}
+
+Tokenizer create_tokenizer(const char* fileName) {
+    Tokenizer tokenizer;
+    tokenizer.location.line = 1;
+    tokenizer.location.column = 1;
+    tokenizer.location.fileName = fileName;
+    tokenizer.data = NULL;
+
+    FILE* file = fopen(fileName, "r");
+    if (!file) {
+        fprintf(stderr, "Failed to open file: %s\n", fileName);
         exit(EXIT_FAILURE);
-      }
+    }
+    fseek(file, 0, SEEK_END);
+    long fileSize = ftell(file);
+    fseek(file, 0, SEEK_SET);
+
+    tokenizer.data = (char*) malloc(fileSize + 1);
+    if (!tokenizer.data) {
+        fprintf(stderr, "Memory allocation failed for tokenizer data\n");
+        fclose(file);
+        exit(EXIT_FAILURE);
+    }
+    fread((char*) tokenizer.data, 1, fileSize, file);
+    ((char*) tokenizer.data)[fileSize] = '\0'; // Null-terminate the string
+    fclose(file);
+
+    return tokenizer;
+}
+
+TokenList tokenize(Tokenizer* tokenizer) {
+    TokenList tokens = {0, 0, NULL};
+
+    while (peek(tokenizer) != '\0') {
+        Token token = tokenize_token(tokenizer);
+        if (token.type != 0) { // Only add valid tokens
+            da_append(&tokens, token);
+        } else if (peek(tokenizer) != '\0') { // If we haven't reached the end of input, but got an invalid token
+            tokenizer_fail_with_message(tokenizer, "Failed to tokenize input at line %d, column %d", tokenizer->location.line, tokenizer->location.column);
+        }
+    }
+
+    return tokens;
+}
+
+Token tokenize_token(Tokenizer* tokenizer) {
+    skip_whitespace_and_comments(tokenizer);
+
+    if (peek(tokenizer) == '\0') {
+        return (Token){0}; // Return an empty token to indicate end of input
+    }
+
+    Token node = {
+        .location = tokenizer->location
+    };
+
+    char c = peek(tokenizer); // Consume the opening parenthesis
+    if (c == '(') {
+        node.type = TOKEN_OPEN_PAREN;
+        consume(tokenizer); // Consume the '('
+    } else if (c == ')') {
+        node.type = TOKEN_CLOSE_PAREN;
+        consume(tokenizer); // Consume the ')'
+    } else if (c == '"') {
+        node = tokenize_string(tokenizer);
+    } else if (c == '\'') {
+        node = tokenize_id(tokenizer);
+    } else if (isdigit(c) || (c == '-' && isdigit(peek_next(tokenizer)))) {
+        node = tokenize_number(tokenizer);
+    } else if (isalnum(c) || strchr("_+-*/%^&|~", c)) {
+        node = tokenize_symbol(tokenizer);
     } else {
-      da_append(&strBuilder, peek(*input));
+        tokenizer_fail_with_message(tokenizer, "Unexpected character: '%c'", c);
     }
-    (*input)++; // Move to the next character
-  }
-  
-  expect(input, start, '"');
-  da_append(&strBuilder, '\0'); // Null-terminate the string
 
-  Node *node = create_string_node(strBuilder.items);
-  free(strBuilder.items); // Free the temporary string
-  return node;
+    return node;
 }
 
-Node *tokenize_symbol(const char **input, const char *start) {
-  // valid chars: a-z, A-Z, 0-9, _, +, -, *, /, =, <, >, !, ?, @, #, $, %, ^, &,
-  // |, ~
-  const char *begin = *input;
-  while (isalnum(peek(*input)) || strchr("_+-*/=<>!?@#$%^&|~", peek(*input))) {
-    (*input)++;
-  }
-  size_t length = *input - begin;
-  char *symbolValue = (char *)malloc(length + 1);
-  strncpy(symbolValue, begin, length);
-  symbolValue[length] = '\0'; // Null-terminate the string
+Token tokenize_string(Tokenizer* tokenizer) {
+    Location startLocation = tokenizer->location;
 
-  Node *node = create_symbol_node(symbolValue);
-  free(symbolValue); // Free the temporary string
-  return node;
+    consume(tokenizer); // Consume the opening double quote
+
+    struct {
+        char *items;
+        size_t count;
+        size_t capacity;
+    } strBuilder = {NULL, 0, 0};
+
+    while (peek(tokenizer) != '"' && peek(tokenizer) != '\0') {
+        char currentChar = consume(tokenizer);
+        if (currentChar == '\\') {
+            char afterBackslash = consume(tokenizer);
+            if (afterBackslash == '\0') {
+                tokenizer_fail_with_message(tokenizer, "Unexpected end of input in string escape sequence");
+            }
+            switch (afterBackslash) {
+                case 'n':
+                    da_append(&strBuilder, '\n');
+                    break;
+                case 't':
+                    da_append(&strBuilder, '\t');
+                    break;
+                case 'r':
+                    da_append(&strBuilder, '\r');
+                    break;
+                case '\\':
+                    da_append(&strBuilder, '\\');
+                    break;
+                case '"':
+                    da_append(&strBuilder, '"');
+                    break;
+                default:
+                    tokenizer_fail_with_message(tokenizer, "Unknown escape sequence: \\%c", afterBackslash);
+                }
+        } else {
+            da_append(&strBuilder, currentChar);
+        }
+    }
+    
+    expect(tokenizer, '"');
+    consume(tokenizer); // Consume the closing double quote
+    da_append(&strBuilder, '\0'); // Null-terminate the string
+
+    Token tok = {
+        .location = startLocation,
+        .type = TOKEN_STRING,
+        .value.strValue = strdup(strBuilder.items)
+    };
+    free(strBuilder.items); // Free the temporary string
+    return tok;
 }
 
-Node *tokenize_number(const char **input, const char *start) {
-  bool isFloat = false;
+Token tokenize_symbol(Tokenizer* tokenizer) {
+    // valid chars: a-z, A-Z, 0-9, _, +, -, *, /, %, ^, &, |, ~
+    struct {
+        char *items;
+        size_t count;
+        size_t capacity;
+    } symBuilder = {NULL, 0, 0};
 
-  struct {
-    char *items;
-    size_t count;
-    size_t capacity;
-  } numBuilder = {NULL, 0, 0};
+    Location startLocation = tokenizer->location;
 
-  if (peek(*input) == '-') {
-    da_append(&numBuilder, '-');
-    (*input)++; // Skip the negative sign
-  }
-
-  int base = 10;
-  if (peek(*input) == '0') {
-    if (peek(*input + 1) == 'x' || peek(*input + 1) == 'X') {
-      base = 16;
-      (*input) += 2; // Skip the '0x' or '0X
-    } else if (peek(*input + 1) == 'b' || peek(*input + 1) == 'B') {
-      base = 2;
-      (*input) += 2; // Skip the '0b' or '0B
-    } else if (isdigit(peek(*input + 1))) {
-      base = 8;
-      (*input)++; // Skip the leading '0'
+    while (isalnum(peek(tokenizer)) || strchr("_+-*/%^&|~", peek(tokenizer))) {
+        da_append(&symBuilder, consume(tokenizer));
     }
-  }
-  while (isdigit(peek(*input)) || (base == 16 && isxdigit(peek(*input)))) {
-    da_append(&numBuilder, peek(*input));
-    (*input)++;
-  }
-  da_append(&numBuilder, '\0');
+    da_append(&symBuilder, '\0'); // Null-terminate the string
 
-  if (peek(*input) == '.') {
-    isFloat = true;
-    da_append(&numBuilder, '.');
-    (*input)++; // Skip the decimal point
-    while (isdigit(peek(*input))) {
-      da_append(&numBuilder, peek(*input));
-      (*input)++;
-    }
-  }
-
-  char *numberStr = strdup(numBuilder.items);
-  free(numBuilder.items); // Free the temporary string
-  
-  Node *node;
-  if (isFloat) {
-    double floatValue = strtod(numberStr, NULL);
-    node = create_float_node(floatValue);
-  } else {
-    long long intValue = strtoll(numberStr, NULL, base);
-    node = create_integer_node(intValue);
-  }
-
-  free(numberStr); // Free the temporary string
-  return node;
+    Token tok = {
+        .location = startLocation,
+        .type = TOKEN_SYMBOL,
+        .value.symbolValue = strdup(symBuilder.items)
+    };
+    free(symBuilder.items); // Free the temporary string
+    return tok;
 }
 
-Node *tokenize_id(const char **input, const char *start) {
-  expect(input, start, '\'');
-  Node *idNode = tokenize_symbol(input, start);
-  idNode->type = NODE_ID; // Change the type to NODE_ID
-  return idNode;
+Token tokenize_number(Tokenizer* tokenizer) {
+    bool isFloat = false;
+
+    Location startLocation = tokenizer->location;
+
+    struct {
+        char *items;
+        size_t count;
+        size_t capacity;
+    } numBuilder = {NULL, 0, 0};
+
+    if (peek(tokenizer) == '-') {
+        da_append(&numBuilder, consume(tokenizer));
+    }
+
+    int base = 10;
+    if (peek(tokenizer) == '0') {
+        if (peek_next(tokenizer) == 'x' || peek_next(tokenizer) == 'X') {
+            base = 16;
+            consume(tokenizer); // Skip the '0'
+            consume(tokenizer); // Skip the 'x' or 'X'
+        } else if (peek_next(tokenizer) == 'b' || peek_next(tokenizer) == 'B') {
+            base = 2;
+            consume(tokenizer); // Skip the '0'
+            consume(tokenizer); // Skip the 'b' or 'B'
+        } else if (isdigit(peek_next(tokenizer))) {
+            base = 8;
+            consume(tokenizer); // Skip the leading '0'
+        }
+    }
+    while (isdigit(peek(tokenizer)) || (base == 16 && isxdigit(peek(tokenizer)))) {
+        da_append(&numBuilder, consume(tokenizer));
+    }
+    da_append(&numBuilder, '\0');
+
+    if (peek(tokenizer) == '.') {
+        isFloat = true;
+        da_append(&numBuilder, consume(tokenizer)); // Consume the dot
+        while (isdigit(peek(tokenizer))) {
+            da_append(&numBuilder, consume(tokenizer));
+        }
+    }
+
+    Token node = {
+        .location = startLocation
+    };
+    if (isFloat) {
+        double floatValue = strtod(numBuilder.items, NULL);
+        node.type = TOKEN_NUMBER_FLOAT;
+        node.value.floatValue = floatValue;
+    } else {
+        long long intValue = strtoll(numBuilder.items, NULL, base);
+        node.type = TOKEN_NUMBER_INTEGER;
+        node.value.integerValue = intValue;
+    }
+
+    free(numBuilder.items); // Free the temporary string
+    return node;
+}
+
+Token tokenize_id(Tokenizer* tokenizer) {
+    Location startLocation = tokenizer->location;
+    consume(tokenizer); // Consume the opening single quote
+
+    Token tok = tokenize_symbol(tokenizer);
+    tok.type = TOKEN_ID;
+    tok.location = startLocation;
+    return tok;
 }

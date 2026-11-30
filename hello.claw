@@ -1,13 +1,7 @@
 (import "raylib")
 (import "io")
 
-(set 'file (fopen "output.txt" "w"))
-(fputs "Hello, World!" file)
-(fflush file)
-(fclose file)
-(set 'file nil)
-
-(defun 'assert (condition 'i32 message 'string)
+(defun 'assert (condition 'i32 message 'ptr)
     (if (eq condition 0)
         (begin
             (printf "Assertion failed: %s\n" message)
@@ -55,7 +49,7 @@
     (set 'items (array-items array))
     (printf "array-append: %p\n" array)
     (assert (eq type (type-of item)) "Type mismatch in array append")
-    (printf "array-append: count=%d, capacity=%d, type=%s\n" count capacity (string type))
+    (printf "array-append: count=%d, capacity=%d, type=%s\n" count capacity type)
     (if (ge count capacity) (
         ;; Resize the array
         (printf "array-append: resizing array from capacity %d to %d\n" capacity (* capacity 2))
@@ -103,44 +97,45 @@
     (set 'count (array-length array))
     (set 'type (array-type array))
     (printf "Array length: %d\n" count)
-    (printf "Array type: %s\n" (string type))
+    (printf "Array type: %lld\n" type)
     (printf "Array items:\n")
     (for 'i 0 (lt i count) (+ i 1)
         (set 'item (get-ptr (array-nth-item-ptr array i type) type))
-        (printf "  [%ld]: %s\n" i (string item))))
+        (printf "  [%ld]: %s\n" i item)))
 
-(set 'myarray (array-create 4 'i32))
-(printf "array-create: %p\n" myarray)
+(defun 'main 
+    (set 'myarray (array-create 4 'i32))
+    (printf "array-create: %p\n" myarray)
 
-(array-append myarray 42)
-(array-append myarray 100)
-(array-append myarray 7)
-(array-append myarray 99)
-(array-append myarray 123) ;; This should trigger a resize
+    (array-append myarray 42)
+    (array-append myarray 100)
+    (array-append myarray 7)
+    (array-append myarray 99)
+    (array-append myarray 123) ;; This should trigger a resize
 
-(array-print myarray)
+    (array-print myarray)
 
-(array-prepend myarray 55) ;; This should shift existing items to the right
+    (array-prepend myarray 55) ;; This should shift existing items to the right
 
-(array-print myarray)
-(set 'first-item (array-get myarray 0))
-(set 'second-item (array-get myarray 1))
-(printf "First item: %d\n" first-item)
-(printf "Second item: %d\n" second-item)
+    (array-print myarray)
+    (set 'first-item (array-get myarray 0))
+    (set 'second-item (array-get myarray 1))
+    (printf "First item: %d\n" first-item)
+    (printf "Second item: %d\n" second-item))
 
-;; (defun 'prompt ("prompt" 'string)
+;; (defun 'prompt ("prompt" 'ptr)
 ;;     (printf "%s: " prompt)
 ;;     (fflush (getStdout))
 ;;     (set 'buffer (list))
 ;;     (while (and (ne (set 'ch (getchar)) -1) (ne (i64 ch) 10)) ;; 10 is the ASCII code for newline
 ;;         (set 'buffer (list-append buffer ch)))
-;;     (set 'buffer (list-append buffer 0)) ;; Null-terminate the string
+;;     (set 'buffer (list-append buffer 0)) ;; Null-terminate the ptr
 ;;     (set 'size (list-length buffer))
 ;;     (set 'p (malloc size))
 ;;     (for 'i 0 (lt i size) (+ i 1)
 ;;         (set 'current-ptr (+ (i64 p) i))
 ;;         (set-ptr (ptr current-ptr) 'i8 (list-get buffer i)))
-;;     (set 'result (string p))
+;;     (set 'result (ptr p))
 ;;     result)
 
 ;; (puts (file-read "output.txt"))
